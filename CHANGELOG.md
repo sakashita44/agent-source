@@ -17,6 +17,10 @@
   - テスト設計の原則と陥りやすい形の是正（`verification-principles`）。実装を参照する前に仕様から契約を列挙し、仕様が定めていない期待値は実装の現状で補わず設計判断として扱う。未確定の期待値が残る疑いがある公開契約では、実装を渡さずに仕様と公開インターフェースのみを委譲先へ渡して契約と未確定箇所を列挙させる。自動テストと利用者による評価の分担、一時的な検証と継続的な CI の区別、テスト設計で陥りやすい 5 つの形と是正、非決定的な失敗を発生機序と決定的再現で検証する手順、成功やカバレッジと十分性の区別を定める
   - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
 
+### Changed
+
+- `subagent`: `agy` のモデル選択規則を Gemini 4 のモデル群へ合わせる。委譲前の確認を `agy models` に一本化して `/usage` の事前確認を除き、通常の委譲では最新世代の `Hydrogen` クラスの `high`、重要な設計相談・実装提案・アーキテクチャ評価では最新世代の `Neon` クラスの `xhigh` を既定とする。`Claude`・`GPT` と Orchestrator 系を対象外とし、推論強度の項目を `--model` と `--effort` の指定方法へ整理する
+
 ## [1.3.0] - 2026-11-15
 
 ### Added
