@@ -3,13 +3,16 @@
   "sources": {
     "coji/natural-japanese": {
       "requestedRef": "main",
-      "resolvedRef": "9a78a42964096da509b8f3e011f0085a5f080151",
-      "resolvedAt": "2026-09-07T04:35:20.896Z",
+      "resolvedRef": "840bd400cbcb64c8b64d492a144da54fc05776c5",
+      "resolvedAt": "2026-11-29T13:35:40.208Z",
       "skills": {
         "natural-japanese": {
-          "integrity": "sha256-dde348f62ccdd0f932b7e22478d3e66360d0fb23962e383e18a45239fc39178b"
+          "integrity": "sha256-48069bcc269f6f7ca2eb83eb73584a395f8b1b59f291226cec982682bb93b1d7"
         }
-      }
+      },
+      "skillSelection": [
+        "natural-japanese"
+      ]
     }
   }
 }
