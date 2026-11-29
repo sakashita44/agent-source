@@ -19,6 +19,7 @@
 
 ### Changed
 
+- `natural-japanese`、`refine-docs`: 外部リポジトリ `coji/natural-japanese` の取得元を `840bd40`（v2.0.0）へ更新する。あわせて `refine-docs` に記載した `natural-japanese` との文体規則差異一覧を v2.0.0 の内容へ合わせる
 - ユーザー向け文書と `AGENTS.md`（`README.md`、`docs/skills.md`、`docs/maintenance.md`、`docs/skill-audit.md`、`AGENTS.md`）
   - 保守手順の分離と構成の再編（`README.md`、`docs/maintenance.md`、`AGENTS.md`）。`README.md` の保守手順（Rulesync の更新、外部リポジトリの Skill の更新、生成元から外した生成物の削除と棚卸し）を `docs/maintenance.md` へ切り出し、`README.md` を導入、適用、構成概要、保守への導線に整理する。個人環境固有の前提（`mise`、`Truth DB`）を `README.md` から除き、PowerShell、hook の Node.js 要件、`permissions.jsonc` の Notion MCP 許可ルールなど、実態と食い違っていた記述を訂正する
   - Skill 一覧と点検手順の見直し（`docs/skills.md`、`docs/skill-audit.md`）。起動方法の区分を「自動 / 手動」へ改め、カテゴリを「判断の原則」と「作業別の Skill」へ再編し、`bitwarden-vault` の要約を簡潔にする。点検手順に外部リポジトリから取得する Skill の判断区分、利用者とエージェントの役割の境界、例外時の対応を補う
