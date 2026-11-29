@@ -14,7 +14,7 @@ description: >-
 
 ## 適用範囲
 
-Markdown 文書、PR description、doc comment、ADR に適用する。コミットメッセージの書式は `commit` に従う。
+Markdown 文書、AI エージェント向け指示文書（Rules、Skills、`AGENTS.md` など）、PR description、doc comment、ADR に適用する。コミットメッセージの書式は `commit` に従う。
 
 ## 手順
 
@@ -28,7 +28,7 @@ Markdown 文書、PR description、doc comment、ADR に適用する。コミッ
 ## 参照先
 
 - `references/structure.md`: 見出し、リスト、情報の順序、構成案の設計時に参照する
-- `references/content-types.md`: README、要求文書、手順、コード例、Reference、設計・アーキテクチャ文書の作成時に参照する
+- `references/content-types.md`: README、要求文書、手順、コード例、Reference、設計・アーキテクチャ文書、AI エージェント向け指示文書の作成時に参照する
 - `references/review-examples.md`: 規則の適用可否に迷ったときや、レビューで違反理由を説明するときに参照する。通常の執筆では参照しない
 
 ## 機械検査
@@ -61,6 +61,7 @@ npx --yes --package textlint@15.8.0 --package textlint-rule-preset-ai-writing@1.
 執筆後は対象ファイルを通読し、変更した導線をたどって次の点を確認すること。
 
 - 主な読者と読後の行動を特定できるか
+- 事実記述、通常手順、義務、禁止、非推奨、推奨の区別と規範の強度が、想定読者に曖昧なく伝わるか
 - 一つの文書または節に、異なる読者目的が混在していないか
 - 行動に必要な情報を欠かず、目的に寄与しない詳細を含んでいないか
 - 現在の事実、将来計画、変更履歴が、それぞれ適切な文書に配置されているか
