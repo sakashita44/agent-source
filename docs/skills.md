@@ -62,5 +62,5 @@
 | --- | --- | --- |
 | `deep-research` | 複数の情報源を参照する調査や比較を、計画の承認を経て実施し、出典付きのレポートにまとめる | 自動 |
 | `google-web-analytics` | Web サイトやブログの Google Analytics 4 と Search Console のデータを、利用者の認証情報を用いて API から取得する | 自動 |
-| `bitwarden-vault` | Bitwarden の保管庫の秘密値をエージェントに見せずに、GitHub Actions の secret 登録、SSH 経由の sudo 認証、任意コマンドへの受け渡し、新しい秘密値の生成と保存を実行する。項目やフォルダの棚卸しと編集、秘密値の一致照合にも対応する。秘密値を含みうる操作や保管庫の変更は、利用者が承認ウィンドウで許可してから実行される | 自動 |
-| `notion-workspace` | Notion MCP を用いて利用者の Notion ワークスペースを操作する。Notion 側に配置された運用規則 DB から規則を取得し、それに従って操作することを前提とする | 自動 |
+| `bitwarden-vault` | Bitwarden の保管庫にある秘密値をエージェントに見せずに、GitHub Actions の secret 登録、SSH 経由の sudo 認証、任意コマンドへの受け渡し、新しい秘密値の生成と保存を実行する。項目やフォルダの棚卸しと編集、秘密値の一致照合にも対応する。秘密値を含みうる操作や保管庫の変更は、利用者が承認ウィンドウで許可してから実行される | 自動 |
+| `notion-workspace` | Notion MCP を用いて利用者の Notion ワークスペースを操作する。Notion 側に配置された運用規則 DB から規則を取得し、その規則に従って操作することを前提とする | 自動 |

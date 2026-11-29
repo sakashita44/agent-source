@@ -34,7 +34,7 @@
 | uv | `natural-japanese`、`refine-docs` の Python スクリプト | Python 本体と依存パッケージは uv が自身の管理領域へ用意するため、ホストへの Python 導入は不要 |
 | Git | Git 操作を伴う Skill、および保守の棚卸し | — |
 | GitHub CLI（`gh`） | `pr-merge`、`release`（GitHub Release 作成時）、`bitwarden-vault`（GitHub Actions の secret 登録時） | 認証済みであること |
-| Google Cloud CLI（`gcloud`）と Application Default Credentials | `google-web-analytics` | 準備はエージェントへ依頼する（手順は `.rulesync/skills/google-web-analytics/references/setup.md` に定義されている） |
+| Google Cloud CLI（`gcloud`）と Application Default Credentials | `google-web-analytics` | 準備はエージェントへ依頼する（手順は `.rulesync/skills/google-web-analytics/references/setup.md` に記載されている） |
 | ネイティブ版の Bitwarden CLI（`bw.exe`）とログイン済みアカウント | `bitwarden-vault` | Windows のみ対応。npm で導入した Bitwarden CLI には対応しない |
 | Notion MCP への接続と Notion アカウント | `notion-workspace` | Claude Code では claude.ai の Notion コネクタ、その他の配布先では `.rulesync/mcp.jsonc` に定義された Notion MCP が用いられる |
 
@@ -56,20 +56,20 @@
    npx rulesync install
    ```
 
-外部リポジトリの Skill は `.rulesync/skills/.curated/`（Git の管理対象外）へ取得され、解決された commit SHA と整合性ハッシュは `rulesync.lock` に記録される。再現性が必要な場面では `npx rulesync install --frozen` を用い、`rulesync.lock` に固定された ref で取得する。
+外部リポジトリの Skill は `.rulesync/skills/.curated/`（Git の管理対象外）へ配置され、解決された commit SHA と整合性ハッシュは `rulesync.lock` に記録される。再現性が必要な場面では `npx rulesync install --frozen` を用い、`rulesync.lock` に固定された commit SHA で取得する。
 
 完了条件: `node_modules/` に Rulesync が導入され、`.rulesync/skills/.curated/` に `rulesync.jsonc` の `sources` で指定された Skill が配置されていること。
 
 補足: 外部リポジトリの Skill を取得していない環境では、`sources` に定義された Skill は配布されず、他の Skill のみが配布される。
 
-外部リポジトリの Skill を上流に追従させる手順は、[保守手順](docs/maintenance.md#外部リポジトリの-skill-の更新)を参照のこと。
+外部リポジトリの Skill を上流に追従させる手順は、[保守手順の「外部リポジトリの Skill の更新」](docs/maintenance.md#外部リポジトリの-skill-の更新)を参照のこと。
 
 ## 配布の適用
 
 開始条件と注意:
 
 - コマンドは、リポジトリルートを作業ディレクトリとして実行すること
-- 利用中のホームディレクトリへ適用する前に、残す必要がある設定やファイルは、dry-run で確認した書き込み対象を含めて Git または別のバックアップで復元できるように準備すること
+- 利用中のホームディレクトリへ適用する前に、dry-run で確認した書き込み対象を含め、残す必要がある設定やファイルを Git または別のバックアップで復元できるように準備すること
 - 一部のエージェントは実行時の環境変数を上書きするため、利用中のホームディレクトリへの適用はエージェント内から実行せず、通常の PowerShell から実行すること
 
 ### 適用手順
@@ -183,4 +183,4 @@ agent-source/
 ## 保守
 
 - Rulesync のバージョン更新、外部リポジトリの Skill の更新、および生成元から外した生成物の削除と棚卸し: [保守手順](docs/maintenance.md)を参照のこと
-- 配布する Skill が外部の Skill や配布先の現状に照らして古くなっていないかの点検: 必要と判断したときに、エージェントへ [Skill の点検](docs/skill-audit.md)に沿った点検を依頼する
+- 配布する Skill が外部の Skill や配布先の現状に照らして古くなっていないかの確認: 必要と判断したときに、エージェントへ [Skill の点検](docs/skill-audit.md)に沿った点検を依頼する

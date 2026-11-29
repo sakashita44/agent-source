@@ -36,7 +36,7 @@ npm の非推奨警告（deprecated warning）など、Rulesync の間接的な�
 開始条件: リポジトリルートを作業ディレクトリとし、作業ツリーに未コミットの変更がないこと。
 
 1. 固定中のバージョンから更新先のバージョンまでのリリースノートを読み、`rulesync.jsonc` の生成対象とスクリプトが用いるコマンドに関わる破壊的変更を確認する
-2. 更新前に `./scripts/verify.ps1` を実行し、生成された `tmp/home` を `tmp/home-before`（またはリポジトリ外の一時ディレクトリ）へ退避する。Git の追跡対象となる場所へ退避しないこと
+2. 更新前に `./scripts/verify.ps1` を実行し、生成された `tmp/home` を `tmp/home-before`（またはリポジトリ外の一時ディレクトリ）へ退避する。Git の追跡対象となる場所へ退避してはならない
 3. 更新先のバージョンを固定して導入する
 
    ```powershell
@@ -45,7 +45,7 @@ npm の非推奨警告（deprecated warning）など、Rulesync の間接的な�
 
 4. `./scripts/verify.ps1` を実行し、新しく生成された `tmp/home` を手順 2 で退避した生成結果と比較する。差分がリリースノートで説明できる変更に限られることを確認する
 5. [README.md の「適用手順」](../README.md#適用手順)に従って `./scripts/apply.ps1 -DryRun` を実行し、利用中のホームディレクトリで書き込み対象となるファイルを確認する
-6. 説明できない差分がある場合は、`.rulesync/` を調整して手順 4・5 を再実行するか、更新を見送る。問題がなければ、更新した `package.json`、`package-lock.json`（および調整した `.rulesync/`）をコミットし、手順 2 で退避したディレクトリを削除する
+6. 説明できない差分がある場合は、`.rulesync/` を調整して手順 4 と 5 を再実行するか、更新を見送る。問題がなければ、更新した `package.json`、`package-lock.json`（および調整した `.rulesync/`）をコミットし、手順 2 で退避したディレクトリを削除する
 
 完了条件: 更新後に実行した `verify.ps1` と `apply.ps1 -DryRun` が成功し、更新したファイルがコミットされ、退避したディレクトリが削除されていること。
 
@@ -53,7 +53,7 @@ npm の非推奨警告（deprecated warning）など、Rulesync の間接的な�
 
 ## 生成元から外した生成物の削除
 
-旧名の生成物の削除には、Rulesync の `generate --delete` を用いないこと。生成先には Rulesync 以外のツールや利用者もファイルを配置しており、`--delete` を指定するとそれらも削除される。
+旧名の生成物の削除には、Rulesync の `generate --delete` を用いてはならない。生成先には Rulesync 以外のツールや利用者もファイルを配置しており、`--delete` を指定するとそれらも削除される。
 
 Rulesync と `scripts/apply.ps1` は生成元から削除されたファイルを生成先から自動で削除しないため、生成元の Skill、サブエージェント定義、hook スクリプトを削除または改名すると、旧名の生成物が生成先に残り、各エージェントが読み込み続ける。
 
@@ -71,6 +71,8 @@ Rulesync と `scripts/apply.ps1` は生成元から削除されたファイル�
 
 生成元の Skill、サブエージェント定義、hook スクリプトを削除または改名した直後は、次の手順で旧名の生成物を削除する。
 
+開始条件: リポジトリルートを作業ディレクトリとし、生成元の削除または改名が完了していること。
+
 注意: 手順 2 の削除操作は回復不能であるため、削除対象のパスと旧名を事前に確認すること。
 
 1. 通常の PowerShell から `./scripts/apply.ps1` を実行する。これにより、最新の生成元が適用される
@@ -85,17 +87,22 @@ Rulesync と `scripts/apply.ps1` は生成元から削除されたファイル�
 
 削除漏れに気づいたときは、生成先を生成元と照合し、残った不要な生成物を手作業で削除する。
 
+開始条件: 通常の PowerShell でリポジトリルートを作業ディレクトリとし、初回セットアップ済み（`node_modules/` と `.rulesync/skills/.curated/` が配置済み）かつ Git 履歴を参照できること。
+
 注意:
 - 手順 2 の `rulesync` コマンドには必ず `--dry-run` を指定すること。`--dry-run` を指定せずに `--delete` を実行すると、Rulesync 以外が配置したファイルも削除される
 - 手順 5 の削除操作は回復不能であるため、削除前に履歴とファイル内容を必ず確認すること
 
-1. 生成元（`.rulesync/skills/`、`.rulesync/skills/.curated/`、`.rulesync/subagents/`、`hooks/`）にある Skill、サブエージェント定義、hook スクリプトの名前を一覧にする
+1. 生成元（`.rulesync/skills/`、`.rulesync/skills/.curated/`、`.rulesync/subagents/`、`hooks/*.mjs`）にある Skill、サブエージェント定義、hook スクリプトの名前を一覧にする
 2. 生成先にある名前のうち、生成元にないものを抽出する
-   - Skill とサブエージェント定義: `npx rulesync generate --global --delete --dry-run` の出力にある `Would delete` の行を一覧として利用できる。このコマンドは生成先を変更しないが、Rulesync 以外が配置したファイルも列挙する
+   - Skill とサブエージェント定義: `npx rulesync generate --global --delete --dry-run | Select-String 'Would delete'` で `Would delete` の行を抽出する。このコマンドは生成先を変更しないが、Rulesync 以外が配置したファイルや、既存 Skill 配下の個別ファイル（`Would delete file:`）も列挙する
    - hook スクリプト: `~/.local/agent-source/hooks/` のファイル一覧を `hooks/*.mjs` と直接照合する（`rulesync` の出力には含まれない）
-3. 抽出した名前から、[生成元から外した生成物の削除](#生成元から外した生成物の削除)の表にある Rulesync 以外が配置するディレクトリ・ファイル（`~/.claude/scheduled-tasks/` を含む）と、`.` で始まる管理用のディレクトリおよびファイル（`.system`、`.trash` など）を除外する
+3. 抽出した項目から、次を除外する
+   - [生成元から外した生成物の削除](#生成元から外した生成物の削除)の表にある Rulesync 以外が配置するディレクトリ・ファイル（`~/.claude/scheduled-tasks/` を含む）
+   - `.` で始まる管理用のディレクトリ・ファイル（`.system`、`.trash` など）
+   - 既存 Skill のスクリプト実行時に生成先へ作られるキャッシュ（`__pycache__`、`*.pyc` など）
 4. 残った名前が過去に生成元にあったかを履歴で確認する
-   - 自作の Skill、サブエージェント定義、hook スクリプト: `git log --oneline -- .rulesync/skills/<名前> .rulesync/subagents/<名前>.md hooks/<ファイル名>` で履歴を確認する
+   - 自作の Skill、サブエージェント定義、hook スクリプト: `git log --full-history --oneline -- .rulesync/skills/<名前> .rulesync/subagents/<名前>.md hooks/<ファイル名>` で履歴を確認する（マージブランチ内で追加・削除された履歴も検出するため `--full-history` を指定する）
    - 外部リポジトリの Skill: `git log -p -- rulesync.jsonc` で `sources` の履歴を確認する
 5. 過去に生成元にあった名前の生成物を削除する。生成元の履歴にない名前のディレクトリやファイルは、利用者または他のツールが配置したものであるため、内容を確認したうえで残すか削除するかを判断する
 

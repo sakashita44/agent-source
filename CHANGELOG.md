@@ -20,9 +20,9 @@
 ### Changed
 
 - ユーザー向け文書と `AGENTS.md`（`README.md`、`docs/skills.md`、`docs/maintenance.md`、`docs/skill-audit.md`、`AGENTS.md`）
-  - 保守手順の分離と構成の再編（`README.md`、`docs/maintenance.md`、`AGENTS.md`）。`README.md` の保守手順（Rulesync の更新、外部リポジトリの Skill の更新、生成元から外した生成物の削除と棚卸し）を `docs/maintenance.md` へ切り出し、`README.md` を導入・適用・構成概要・保守導線に整理する。個人環境固有の前提（`mise`、`Truth DB`）を `README.md` から除き、PowerShell・hook の Node.js 要件・`permissions.jsonc` の Notion MCP 許可ルールなど実態と食い違っていた記述を訂正する
-  - Skill 一覧と点検手順の見直し（`docs/skills.md`、`docs/skill-audit.md`）。起動方法の区分を「自動 / 手動」へ改め、カテゴリを「判断の原則」と「作業別の Skill」へ再編し、`bitwarden-vault` の要約を圧縮する。点検手順に外部取得 Skill の判断区分、利用者とエージェントの役割境界、例外対応を補う
-- 配布物とリポジトリ内文書の用語統一（`.rulesync/`、`README.md`、`docs/`、`AGENTS.md`）。version の訳語「版」を「バージョン」、Bitwarden の「金庫」を公式表記の「保管庫」（`broker.mjs` の表示文言を含む）、`notion-workspace` の DB 呼称「Truth」を「運用規則 DB」へ統一する
+  - 保守手順の分離と構成の再編（`README.md`、`docs/maintenance.md`、`AGENTS.md`）。`README.md` の保守手順（Rulesync の更新、外部リポジトリの Skill の更新、生成元から外した生成物の削除と棚卸し）を `docs/maintenance.md` へ切り出し、`README.md` を導入、適用、構成概要、保守への導線に整理する。個人環境固有の前提（`mise`、`Truth DB`）を `README.md` から除き、PowerShell、hook の Node.js 要件、`permissions.jsonc` の Notion MCP 許可ルールなど、実態と食い違っていた記述を訂正する
+  - Skill 一覧と点検手順の見直し（`docs/skills.md`、`docs/skill-audit.md`）。起動方法の区分を「自動 / 手動」へ改め、カテゴリを「判断の原則」と「作業別の Skill」へ再編し、`bitwarden-vault` の要約を簡潔にする。点検手順に外部リポジトリから取得する Skill の判断区分、利用者とエージェントの役割の境界、例外時の対応を補う
+- 配布物とリポジトリ内文書の用語統一（`.rulesync/`、`README.md`、`docs/`、`AGENTS.md`）。version の訳語「版」を「バージョン」に、Bitwarden の「金庫」を公式表記の「保管庫」（`broker.mjs` の表示文言を含む）に、`notion-workspace` の DB 呼称「Truth」を「運用規則 DB」に統一する
 
 ## [1.3.0] - 2026-11-15
 
