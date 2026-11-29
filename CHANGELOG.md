@@ -19,6 +19,7 @@
 
 ### Changed
 
+- `commit`: 未解決の競合ファイルが残っている場合のコミット禁止、マージ・チェリーピック・リバート進行中の安全な完了手順、ステージング時の機密情報混入チェック、および `git add -- <file>...` のパス区切りを追加する
 - `natural-japanese`、`refine-docs`: 外部リポジトリ `coji/natural-japanese` の取得元を `840bd40`（v2.0.0）へ更新する。あわせて `refine-docs` に記載した `natural-japanese` との文体規則差異一覧を v2.0.0 の内容へ合わせる
 - ユーザー向け文書と `AGENTS.md`（`README.md`、`docs/skills.md`、`docs/maintenance.md`、`docs/skill-audit.md`、`AGENTS.md`）
   - 保守手順の分離と構成の再編（`README.md`、`docs/maintenance.md`、`AGENTS.md`）。`README.md` の保守手順（Rulesync の更新、外部リポジトリの Skill の更新、生成元から外した生成物の削除と棚卸し）を `docs/maintenance.md` へ切り出し、`README.md` を導入、適用、構成概要、保守への導線に整理する。個人環境固有の前提（`mise`、`Truth DB`）を `README.md` から除き、PowerShell、hook の Node.js 要件、`permissions.jsonc` の Notion MCP 許可ルールなど、実態と食い違っていた記述を訂正する
