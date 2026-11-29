@@ -19,6 +19,7 @@
 
 ### Changed
 
+- `writing-principles`、`artifact-principles`、`write-docs`、`refine-docs`、`verify-docs`、`subagent`、`AGENTS.md`: 規範表現の規則を、固定語尾（特に禁止の「〜しないこと」）の強制から、役割と強度（事実記述、通常手順、義務・指示、絶対禁止、原則回避・非推奨、推奨、許容）に応じて自然な日本語で書き分ける方針へ改める。あわせて、Issue の方針メモや検討記録を成果物の種別に合った文体へ変換する指針を追加する。`write-docs` の内容種別に「AI エージェント向け指示文書」を新設して `setup-project`・`subagent` との責務境界を定め、`subagent` の委譲プロンプトの記述にも規範表現の原則を適用する。また、`artifact-principles` に兄弟要素との対称性を確かめて上位原則の念押し再掲を防ぐ規則を加え、`write-docs` の完了確認・レビュー例、`refine-docs` の委譲依頼（文書種別・想定読者の明示、曖昧な規範表現の扱い、重複・念押し再掲の報告）、`verify-docs` の観点、`AGENTS.md` の記述方針を整合させる
 - `implement`、`commit`、`pr-merge`、`write-docs`、`refine-docs`: 日本語文書の推敲と機械検査を、実装・コミット・PR マージの作業フローから案内・確認できるようにする。未実施または推敲後に変更がある文書は該当 Skill を案内し、推敲後に変更がない場合や軽微な修正で省略するときは対象ファイルと理由を明示する。PR マージ前には CI 成功だけで推敲完了と扱わず、推敲で差分が生じた場合は検査と再レビューを完了してからマージする。`refine-docs` の既定対象に未コミットの変更も含める
 - `subagent`: `agy` のモデル選択規則を Gemini 4 のモデル群へ合わせる。委譲前の確認を `agy models` に一本化して `/usage` の事前確認を除き、通常の委譲では最新世代の `Hydrogen` クラスの `high`、重要な設計相談・実装提案・アーキテクチャ評価では最新世代の `Neon` クラスの `xhigh` を既定とする。`Claude`・`GPT` と Orchestrator 系を対象外とし、推論強度の項目を `--model` と `--effort` の指定方法へ整理する
 
