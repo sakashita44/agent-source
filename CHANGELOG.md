@@ -32,7 +32,7 @@
 
 ### Fixed
 
-- `implement`、`00-global.md`: 機能の追加、不具合の修正、テストの追加などの依頼で `implement` が起動されず、着手時のテストの検討と `add-comment` が実行されない問題を修正する。`00-global.md` の「Skill の利用」で、コード、テスト、設定を変更する作業に `implement` を必ず適用させ、description に依頼の形での契機を列挙する
+- `implement`、`00-global.md`: 機能の追加、不具合の修正、テストの追加などの依頼で `implement` が起動されず、着手時のテストの検討と `add-comment` が実行されない問題を修正する。`00-global.md` の「Skill の利用」で、コード、テスト、設定を変更する作業に `implement` を必ず適用させ、description に依頼の形での契機を列挙する。あわせて、完了時に `review-tests` と `add-comment` を実装者の判断で省略させず、着手時に列挙した保証とテストで検証した範囲を報告させる
 
 ## [1.3.0] - 2026-11-15
 
