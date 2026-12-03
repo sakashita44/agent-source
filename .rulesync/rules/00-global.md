@@ -43,6 +43,7 @@ Windows 上の作業では、WSL へツールを直接導入しない。WSL で�
 - 情報と意図を成果物へ配置するときは `artifact-principles` を必ず適用する
 - 文書、Issue、PR description、技術メモ、コードコメント、コミットメッセージなど残存する文章を執筆、編集、レビューするときは `writing-principles` を必ず適用する
 - 変更、既存成果物、文書、手順、コードに対するテスト設計、検証、完了判定では `verification-principles` を必ず適用する
+- コード、テスト、設定を変更する作業では、最初の編集の前に `implement` を必ず適用する
 - Git の参照や操作をするとき、または Git 操作を提案するときは `git-general` を必ず適用する
 - サブエージェントへ委譲するときは `subagent` を必ず適用する
 - 特定のプラットフォームや実行基盤を対象に開発し、方式を選ぶときは `stack-conventions` を必ず適用する

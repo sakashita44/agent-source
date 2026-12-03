@@ -1,8 +1,10 @@
 ---
 name: implement
 description: >-
-  Use when starting implementation work whose direction is already decided.
-  Lists the guarantees the change must keep before writing code, keeps
+  Use before the first edit of any work that writes or changes code, tests, or
+  configuration, such as adding a feature, fixing a bug, adding or changing
+  tests, or reworking existing code, even when the request names only a small
+  task. Lists the guarantees the change must keep before writing code, keeps
   comments out of the implementation itself, and runs the comment pass
   afterwards.
 ---
