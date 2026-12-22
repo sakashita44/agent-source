@@ -29,12 +29,12 @@
 
 | 実行基盤 | 必要な対象 | 補足 |
 | --- | --- | --- |
-| Node.js | hook（`compact-hook.mjs`）、および付属スクリプトや検査スクリプトを用いる Skill（`write-docs`、`verify-docs`、`refine-docs`、`deep-research`、`pr-merge`、`google-web-analytics`、`bitwarden-vault`） | — |
+| Node.js | hook（`compact-hook.mjs`）、および付属スクリプトや検査スクリプトを用いる Skill（`write-docs`、`verify-docs`、`refine-docs`、`deep-research`、`pr-merge`、`google-web-analytics`、`gemini-notebook`、`bitwarden-vault`） | — |
 | npm の `npx` | `write-docs`、`refine-docs` の textlint | — |
 | uv | `natural-japanese`、`refine-docs` の Python スクリプト | Python 本体と依存パッケージは uv が自身の管理領域へ用意するため、ホストへの Python 導入は不要 |
 | Git | Git 操作を伴う Skill、および保守の棚卸し | — |
 | GitHub CLI（`gh`） | `pr-merge`、`release`（GitHub Release 作成時）、`bitwarden-vault`（GitHub Actions の secret 登録時） | 認証済みであること |
-| Google Cloud CLI（`gcloud`）と Application Default Credentials | `google-web-analytics` | 準備はエージェントへ依頼する（手順は `.rulesync/skills/google-web-analytics/references/setup.md` に記載されている） |
+| Google Cloud CLI（`gcloud`）と Application Default Credentials | `google-web-analytics`、`gemini-notebook` | 準備はエージェントへ依頼する（手順は `.rulesync/skills/google-web-analytics/references/setup.md` に記載されている） |
 | ネイティブ版の Bitwarden CLI（`bw.exe`）とログイン済みアカウント | `bitwarden-vault` | Windows のみ対応。npm で導入した Bitwarden CLI には対応しない |
 | Notion MCP への接続と Notion アカウント | `notion-workspace` | Claude Code では claude.ai の Notion コネクタ、その他の配布先では `.rulesync/mcp.jsonc` に定義された Notion MCP が用いられる |
 

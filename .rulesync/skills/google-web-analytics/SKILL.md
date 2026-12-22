@@ -14,7 +14,7 @@ Google Analytics 4（以下、GA4）と Search Console の REST API を、ユー
 
 ## 前提
 
-この Skill の実行には、Google Cloud CLI（`gcloud`）と、GA4 と Search Console の読み取りスコープを含めてユーザーが作成した ADC を要する。
+この Skill の実行には、Google Cloud CLI（`gcloud`）と、[認証の準備](references/setup.md)に従ってユーザーが作成した ADC を要する。
 
 アクセストークンの取得または ADC のスコープの確認に失敗した場合は、[認証の準備](references/setup.md)の「診断」に従って原因を特定し、不足している手順をユーザーへ提示する。
 
@@ -27,7 +27,7 @@ node <Skill のディレクトリ>/scripts/google-api.mjs GET https://analyticsa
 node <Skill のディレクトリ>/scripts/google-api.mjs POST https://analyticsdata.googleapis.com/v1beta/properties/<プロパティ ID>:runReport --body-file <本文のパス>
 ```
 
-リクエストが成功した場合は、応答本文が標準出力へ出力される。HTTP エラーが発生した場合は、ステータスコードと応答本文が標準エラー出力へ出力され、終了コード 1 で終了する。スクリプトは、次のホストとパス以外へのリクエストを拒否する。
+リクエストが成功した場合は、応答本文が標準出力へ出力される。HTTP エラーが発生した場合は、ステータスコードと応答本文が標準エラー出力へ出力され、終了コード 1 で終了する。スクリプトは、次のホストとパス、および `gemini-notebook` が用いる Gemini Notebook API 以外へのリクエストを拒否する。
 
 | API | 呼び出せる URL |
 | --- | --- |
