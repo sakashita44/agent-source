@@ -1,34 +1,62 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 // Search Console API は、URL 検査を searchconsole.googleapis.com で、検索パフォーマンス、サイト、
 // サイトマップを旧 Webmaster Tools API 由来の www.googleapis.com/webmasters/ で提供する。
 // www.googleapis.com は他の Google API もホストするため、/webmasters/ 配下に限定する。
+// notebook.googleapis.com は MCP サーバー（/mcp）もホストするため、REST API のパスに限定する。
 const ALLOWED_ENDPOINTS = [
     { host: "analyticsdata.googleapis.com", pathPrefix: "/" },
     { host: "analyticsadmin.googleapis.com", pathPrefix: "/" },
     { host: "searchconsole.googleapis.com", pathPrefix: "/" },
     { host: "www.googleapis.com", pathPrefix: "/webmasters/" },
+    { host: "notebook.googleapis.com", pathPrefix: "/v1/notebooks" },
+    { host: "notebook.googleapis.com", pathPrefix: "/upload/v1/notebooks" },
 ];
 
 const EXPECTED_SCOPES = [
     "https://www.googleapis.com/auth/cloud-platform",
     "https://www.googleapis.com/auth/analytics.readonly",
     "https://www.googleapis.com/auth/webmasters.readonly",
+    "https://www.googleapis.com/auth/notebook",
 ];
 
-const USAGE ="Usage: google-api.mjs <METHOD> <URL> [--body <json> | --body-file <path>]";
+const USAGE = "Usage: google-api.mjs <METHOD> <URL> [--body <json> | --body-file <path> | --upload-file <path> --content-type <type>]";
 
-function parseArguments(argv) {
+// Gemini Notebook API の単純アップロード（uploadType=media）では、ソース名が Untitled.<拡張子> になる。
+// 1 回のリクエストで表示名を設定するには、multipart/related で JSON のメタデータとファイルを送る必要がある。
+// FormData が生成するのは multipart/form-data であり、この形式には使えない。
+// https://developers.google.com/notebook/docs/sources
+function createNotebookUploadBody(path, mediaType) {
+    const boundary = `google-api-${crypto.randomUUID()}`;
+    const metadata = JSON.stringify({ source: { displayName: basename(path) } });
+    return {
+        headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+        body: Buffer.concat([
+            Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`
+                + `--${boundary}\r\nContent-Type: ${mediaType}\r\n\r\n`),
+            readFileSync(path),
+            Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+    };
+}
+
+export function createRequest(argv) {
     let parsed;
     try {
         parsed = parseArgs({
             args: argv,
             allowPositionals: true,
-            options: { body: { type: "string" }, "body-file": { type: "string" } },
+            options: {
+                body: { type: "string" },
+                "body-file": { type: "string" },
+                "upload-file": { type: "string" },
+                "content-type": { type: "string" },
+            },
         });
     } catch (error) {
         throw new Error(`${error.message}\n${USAGE}`);
@@ -38,8 +66,19 @@ function parseArguments(argv) {
     if (positionals.length !== 2) {
         throw new Error(USAGE);
     }
-    if (values.body !== undefined && values["body-file"] !== undefined) {
-        throw new Error(`Only one of --body and --body-file can be given.\n${USAGE}`);
+    if (["body", "body-file", "upload-file"].filter((name) => values[name] !== undefined).length > 1) {
+        throw new Error(`Only one of --body, --body-file, and --upload-file can be given.\n${USAGE}`);
+    }
+    if ((values["upload-file"] === undefined) !== (values["content-type"] === undefined)) {
+        throw new Error(`--upload-file and --content-type must be given together.\n${USAGE}`);
+    }
+
+    const [rawMethod, rawUrl] = positionals;
+    const method = rawMethod.toUpperCase();
+    const url = assertAllowedUrl(rawUrl);
+    if (values["upload-file"] !== undefined) {
+        url.searchParams.set("uploadType", "multipart");
+        return { method, url, ...createNotebookUploadBody(values["upload-file"], values["content-type"]) };
     }
 
     const body = values["body-file"] !== undefined ? readFileSync(values["body-file"], "utf8") : values.body;
@@ -50,9 +89,7 @@ function parseArguments(argv) {
             throw new Error(`Request body is not valid JSON: ${error.message}`);
         }
     }
-
-    const [method, url] = positionals;
-    return { method: method.toUpperCase(), url: assertAllowedUrl(url), body };
+    return { method, url, headers: body === undefined ? {} : { "Content-Type": "application/json" }, body };
 }
 
 export function assertAllowedUrl(rawUrl) {
@@ -105,7 +142,7 @@ async function assertExpectedScopes(token) {
             "The scopes of Application Default Credentials do not match the scopes this skill requires.",
             `Missing: ${missing.join(" ") || "(none)"}`,
             `Unexpected: ${unexpected.join(" ") || "(none)"}`,
-            "Recreate Application Default Credentials with the login command in references/setup.md.",
+            "Recreate Application Default Credentials with the login command in references/setup.md of google-web-analytics.",
         ].join("\n"));
     }
 }
@@ -119,15 +156,11 @@ function formatJson(text) {
 }
 
 async function main() {
-    const { method, url, body } = parseArguments(process.argv.slice(2));
+    const { method, url, headers, body } = createRequest(process.argv.slice(2));
     const token = getAccessToken();
     await assertExpectedScopes(token);
-    const headers = { Authorization: `Bearer ${token}` };
-    if (body !== undefined) {
-        headers["Content-Type"] = "application/json";
-    }
 
-    const response = await fetch(url, { method, headers, body });
+    const response = await fetch(url, { method, headers: { ...headers, Authorization: `Bearer ${token}` }, body });
     const text = formatJson(await response.text());
     if (!response.ok) {
         process.stderr.write(`HTTP ${response.status}\n${text}\n`);

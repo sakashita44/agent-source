@@ -17,6 +17,7 @@
   - テスト設計の原則と陥りやすい形の是正（`verification-principles`）。実装を参照する前に仕様から契約を列挙し、仕様が定めていない期待値は実装の現状で補わず設計判断として扱う。未確定の期待値が残る疑いがある公開契約では、実装を渡さずに仕様と公開インターフェースのみを委譲先へ渡して契約と未確定箇所を列挙させる。自動テストと利用者による評価の分担、一時的な検証と継続的な CI の区別、テスト設計で陥りやすい 5 つの形と是正、非決定的な失敗を発生機序と決定的再現で検証する手順、成功やカバレッジと十分性の区別を定める
   - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
 - `review-tests` とサブエージェント定義 `review-tests`: テストを書いていないエージェントに、テストが成功したまま保証が破れる実装を探させ、指摘の採否を判断して反映し、故障の注入によって検出を確認する
+- `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成と、ソースの処理状態の確認にも対応する
 
 ### Changed
 
@@ -32,6 +33,7 @@
 - `engineering-principles`、`implement`: Issue の完了条件の記載そのものを実装方針の論拠にさせず、完了条件を設定した意図（解消したい事象、守りたいもの）を論拠とさせる（`engineering-principles` の「問題の設定」）。完了条件が意図に合わない疑いがあれば、完了条件そのものを依頼者に確認させる。`implement` からはこの規則を参照する
 - `plan`: 各スライスの Issue に、守る保証と変更が影響する既存の意向を記載させる。守る保証は変更が影響するものに限り、破れたときに誰が何を失うかを添えさせる
 - `release`: 開始前に、前回のリリース以降に外部への約束に変わった意向を棚卸しさせ、テストを自動で実行する経路の有無を確認させる。どちらも昇格を止める条件にはせず、結果をユーザーへ伝えさせる
+- `google-web-analytics`: ADC を `gemini-notebook` と共用する。必要なスコープに `notebook` が加わるため、[認証の準備](.rulesync/skills/google-web-analytics/references/setup.md)に従って Gemini Notebook API の有効化と同意画面へのスコープの追加を済ませ、適用後に各端末で ADC を作り直す必要がある
 
 ### Fixed
 
