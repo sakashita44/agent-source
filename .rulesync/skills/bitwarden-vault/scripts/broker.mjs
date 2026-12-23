@@ -853,7 +853,7 @@ function handleRequest(request, response, port) {
 
 function createStateFile() {
     try {
-        writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, ready: false }), { flag: "wx", mode: 0o600 });
+        writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, ready: false, unlockBy: Date.now() + idleLimitMinutes * 60 * 1000 }), { flag: "wx", mode: 0o600 });
         return true;
     } catch (error) {
         if (error.code === "EEXIST") {

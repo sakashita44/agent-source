@@ -6,14 +6,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { clientName, compareFields, idleMinutes, isProcessAlive, listDetails, readState } from "./vault-core.mjs";
+import { waitForUnlock, waitTimeoutMs } from "./unlock-wait.mjs";
 
 const START_WAIT_MS = 90 * 1000;
-const POLL_INTERVAL_MS = 2000;
 const LAUNCH_GRACE_MS = 10 * 1000;
 
 const USAGE = [
     "Usage (every command accepts --client <name>: the name the user gave the agent, or its product name such as Claude Code):",
     "  bw-vault.mjs start [--idle-minutes <15-720>]",
+    "  bw-vault.mjs wait [--timeout <minutes>]",
     "  bw-vault.mjs status",
     "  bw-vault.mjs list [--search <text>] [--with uris,username,dates,fields,flags,sshKey,card,passkeys]",
     "  bw-vault.mjs compare --field <fields> (--item <name> [--item <name>...] | --search <text> | --all)",
@@ -33,7 +34,7 @@ const USAGE = [
 
 const NOT_RUNNING = "The bitwarden-vault broker is not running. Run `bw-vault.mjs start` and ask the user to enter the master password in the window that opens.";
 
-const NOT_UNLOCKED = "The bitwarden-vault window is open, but the vault is not unlocked yet. Ask the user to enter the master password in the bitwarden-vault window, then run `bw-vault.mjs status`.";
+const NOT_UNLOCKED = "The bitwarden-vault window is open, but the vault is not unlocked yet. Ask the user to enter the master password in the bitwarden-vault window, and run `bw-vault.mjs wait` to be told when it is unlocked.";
 
 class BrokerUnavailableError extends Error {}
 
@@ -128,7 +129,7 @@ async function start(client, requestedMinutes) {
             const message = idleTimeoutMinutes === minutes
                 ? "The broker is already running and the vault is unlocked."
                 : `The broker is already running with an idle timeout of ${idleTimeoutMinutes} minutes. To change it, run stop and then start again.`;
-            return { started: false, idleTimeoutMinutes, message };
+            return { started: false, unlocked: true, idleTimeoutMinutes, message };
         }
         stalePid = existing.pid;
         existing = null;
@@ -136,22 +137,29 @@ async function start(client, requestedMinutes) {
     if (!existing) {
         launchBroker(client, minutes);
     }
-    const launchedAt = Date.now();
-    let seen = Boolean(existing);
-    while (Date.now() - launchedAt < START_WAIT_MS) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-        const current = liveBrokerState();
-        const state = current?.pid === stalePid ? null : current;
-        if (state) {
-            seen = true;
-            if (state.ready && await isRunning()) {
-                return { started: !existing, message: "The vault is unlocked." };
-            }
-        } else if (seen || Date.now() - launchedAt > LAUNCH_GRACE_MS) {
-            throw new Error("The bitwarden-vault window closed before the vault was unlocked. Ask the user what the window showed, then run start again.");
-        }
+    const unlocked = await waitForUnlock({
+        timeoutMs: START_WAIT_MS,
+        readLiveState: () => {
+            const state = liveBrokerState();
+            return state?.pid === stalePid ? null : state;
+        },
+        isRunning,
+        lastSeen: existing,
+        launchGraceMs: LAUNCH_GRACE_MS,
+    });
+    return { started: !existing, unlocked, message: unlocked ? "The vault is unlocked." : NOT_UNLOCKED };
+}
+
+async function wait(requestedTimeout) {
+    const timeoutMs = waitTimeoutMs(requestedTimeout);
+    const state = liveBrokerState();
+    if (!state || (state.ready && !(await isRunning()))) {
+        throw new BrokerUnavailableError(NOT_RUNNING);
     }
-    return { started: !existing, message: NOT_UNLOCKED };
+    if (!(await waitForUnlock({ timeoutMs, readLiveState: liveBrokerState, isRunning, lastSeen: state }))) {
+        throw new Error("The vault is still locked and the bitwarden-vault window is still open: --timeout passed. Run `bw-vault.mjs wait` again to keep waiting.");
+    }
+    return { unlocked: true, message: "The vault is unlocked." };
 }
 
 async function brokerStatus() {
@@ -248,6 +256,7 @@ function parse(argv) {
                 reason: { type: "string" },
                 client: { type: "string" },
                 "idle-minutes": { type: "string" },
+                timeout: { type: "string" },
             },
         });
     } catch (error) {
@@ -266,6 +275,8 @@ export async function run(argv) {
     switch (action) {
         case "start":
             return start(client, values["idle-minutes"]);
+        case "wait":
+            return wait(values.timeout);
         case "status":
             return { ...(await brokerStatus()), bitwarden: bitwardenStatus() };
         case "list":

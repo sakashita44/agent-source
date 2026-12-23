@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { run } from "../bw-vault.mjs";
+import { UnlockExpiredError, WindowClosedError, waitForUnlock, waitTimeoutMs } from "../unlock-wait.mjs";
 import {
     applyEdit,
     assertItemName,
@@ -606,3 +607,46 @@ test("generate で --x と --no-x を同時に指定すると拒否する", asyn
     }
 });
 
+function unlockScenario(states, options = {}) {
+    let clock = 0;
+    const steps = [...states];
+    return waitForUnlock({
+        timeoutMs: Infinity,
+        readLiveState: () => (steps.length > 1 ? steps.shift() : steps[0]),
+        isRunning: async () => true,
+        now: () => clock,
+        sleep: async (ms) => {
+            clock += ms;
+        },
+        ...options,
+    });
+}
+
+const LOCKED = { pid: 1, ready: false, unlockBy: 15 * 60 * 1000 };
+const UNLOCKED = { pid: 1, ready: true, port: 1, token: "t" };
+
+test("解除の待機は、90 秒を過ぎてからの解除も検知する", async () => {
+    assert.equal(await unlockScenario([...Array(100).fill(LOCKED), UNLOCKED]), true);
+});
+
+test("解除の待機は、期限より前にウィンドウが閉じた場合と、期限の経過で終了した場合を区別する", async () => {
+    await assert.rejects(unlockScenario([LOCKED, LOCKED, null]), WindowClosedError);
+    await assert.rejects(unlockScenario([{ ...LOCKED, unlockBy: 1000 }, null]), UnlockExpiredError);
+});
+
+test("解除の待機は、期限を過ぎても残る未解除の状態を待ち続けない", async () => {
+    await assert.rejects(unlockScenario([LOCKED]), UnlockExpiredError);
+});
+
+test("解除の待機は、指定時間を過ぎると未解除として返る", async () => {
+    assert.equal(await unlockScenario([LOCKED], { timeoutMs: 5000 }), false);
+    assert.equal(waitTimeoutMs("9"), 9 * 60 * 1000);
+    for (const value of ["0", "721", "1.5", "abc", ""]) {
+        assert.throws(() => waitTimeoutMs(value), /--timeout/, value);
+    }
+});
+
+test("起動直後は、猶予の間に限りウィンドウの状態がなくても待つ", async () => {
+    assert.equal(await unlockScenario([null, null, LOCKED, UNLOCKED], { launchGraceMs: 10000 }), true);
+    await assert.rejects(unlockScenario([null], { launchGraceMs: 10000 }), WindowClosedError);
+});
