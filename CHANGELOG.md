@@ -18,7 +18,7 @@
   - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
 - `review-tests` とサブエージェント定義 `review-tests`: テストを書いていないエージェントに、テストが成功したまま保証が破れる実装を探させ、指摘の採否を判断して反映し、故障の注入によって検出を確認する
 - `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成と、ソースの処理状態の確認にも対応する
-- `.rulesync/mcp.jsonc`: Dropbox 公式リモート MCP `dropbox`（`https://mcp.dropbox.com/mcp`）を追加する。配布先は Claude Code、Codex CLI、Antigravity IDE、Antigravity CLI の 4 環境すべてとし、既存の Notion MCP は従来どおり Claude Code を除く 3 環境にとどめる。これまで MCP 設定を生成していなかった Claude Code も生成対象に加わり、適用時は `~/.claude.json` の `mcpServers` 以外の項目を保持したまま `mcpServers` 全体が置き換わるため、手動登録したユーザースコープの MCP サーバーは削除される
+- `.rulesync/mcp.jsonc`: Dropbox 公式リモート MCP `dropbox`（`https://mcp.dropbox.com/mcp`）を追加する。配布先は Claude Code、Codex CLI、Antigravity IDE、Antigravity CLI の 4 環境すべてとし、既存の Notion MCP の配布先は従来どおり Claude Code を除く 3 環境のまま変えない
 
 ### Changed
 
