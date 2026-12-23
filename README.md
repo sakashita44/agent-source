@@ -184,3 +184,4 @@ agent-source/
 
 - Rulesync のバージョン更新、外部リポジトリの Skill の更新、および生成元から外した生成物の削除と棚卸し: [保守手順](docs/maintenance.md)を参照のこと
 - 配布する Skill が外部の Skill や配布先の現状に照らして古くなっていないかの確認: 必要と判断したときに、エージェントへ [Skill の点検](docs/skill-audit.md)に沿った点検を依頼する
+- Claude Code のメモリに記録された判断の原則をルールや Skill へ反映する見直しと整理: 必要と判断したときに、エージェントへ [メモリの見直しと昇格](docs/memory-promotion.md)に沿った作業を依頼する
