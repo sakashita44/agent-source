@@ -17,9 +17,9 @@ import {
     normalizeUrl,
     parseArguments,
     trimTrailingPunctuation,
-} from "../check-report.mjs";
+} from "../../../.rulesync/skills/deep-research/scripts/check-report.mjs";
 
-const SCRIPT = fileURLToPath(new URL("../check-report.mjs", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("../../../.rulesync/skills/deep-research/scripts/check-report.mjs", import.meta.url));
 
 const REPORT = [
     "# 調査レポート",

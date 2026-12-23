@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { checkLinks } from '../check-links.mjs';
+import { checkLinks } from '../../../.rulesync/skills/verify-docs/scripts/check-links.mjs';
 
 test('check-links - Ambiguous links are detected', async () => {
   const markdown = `

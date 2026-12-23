@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { checkKanji } from '../check-kanji.mjs';
+import { checkKanji } from '../../../.rulesync/skills/verify-docs/scripts/check-kanji.mjs';
 
 test('check-kanji - detects kanji correctly', () => {
   const data = {

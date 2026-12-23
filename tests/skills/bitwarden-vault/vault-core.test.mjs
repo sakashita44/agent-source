@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { run } from "../bw-vault.mjs";
+import { run } from "../../../.rulesync/skills/bitwarden-vault/scripts/bw-vault.mjs";
 import {
     applyEdit,
     assertItemName,
@@ -33,7 +33,7 @@ import {
     summarizeHealth,
     summarizeItems,
     uniqueNames,
-} from "../vault-core.mjs";
+} from "../../../.rulesync/skills/bitwarden-vault/scripts/vault-core.mjs";
 
 const SECRET = "dummy-secret-value-0123456789";
 

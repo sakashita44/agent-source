@@ -98,7 +98,7 @@
 
    完了確認: すべての処理が成功すると、`apply.ps1` は `Apply completed.` と出力して終了する。
 
-注意: `apply.ps1` は生成先のファイルを削除しない。生成元の Skill、サブエージェント定義、hook スクリプトを削除または改名した場合は、[保守手順の「生成元から外した生成物の削除」](docs/maintenance.md#生成元から外した生成物の削除)に従い、旧名の生成物を手作業で削除すること。
+注意: `apply.ps1` は生成先のファイルを削除しない。生成元の Skill、サブエージェント定義、hook スクリプトを削除または改名した場合や、Skill 内の一部のファイルまたはディレクトリを外した場合は、[保守手順の「生成元から外した生成物の削除」](docs/maintenance.md#生成元から外した生成物の削除)に従い、生成先に残った対象を手作業で削除すること。
 
 ### 隔離環境での検証
 
@@ -140,6 +140,7 @@ agent-source/
 │   ├── apply.ps1
 │   ├── clear-curated-skill-python-cache.ps1
 │   └── verify.ps1
+├── tests/
 ├── tmp/
 ├── AGENTS.md
 ├── CLAUDE.md
@@ -162,6 +163,7 @@ agent-source/
 | `scripts/apply.ps1` | dry-run、利用中のホームディレクトリへの生成、整合性検査、hook スクリプトの配置を実行する |
 | `scripts/clear-curated-skill-python-cache.ps1` | `apply.ps1` と `verify.ps1` が生成を実行する前に、`.rulesync/skills/.curated/` 内の Python キャッシュを削除する補助スクリプト |
 | `scripts/verify.ps1` | 隔離した一時ホームディレクトリ（`tmp/home`）へ配布内容を生成し、設定の非破壊性と生成結果を検証する |
+| `tests/` | Skill の付属スクリプトのテストを Skill 単位（`tests/skills/<Skill 名>/`）で格納する。配布しないため、`.rulesync/` の外に配置する |
 | `tmp/` | Git の管理対象外。隔離検証用のホームディレクトリの保存先として用いられる |
 | `AGENTS.md` | このリポジトリで作業するエージェント向けの指示ファイル |
 | `CLAUDE.md` | `AGENTS.md` を参照するための Claude Code 用設定ファイル |

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { collectUnresolvedThreads, parseArguments } from "../list-unresolved-threads.mjs";
+import { collectUnresolvedThreads, parseArguments } from "../../../.rulesync/skills/pr-merge/scripts/list-unresolved-threads.mjs";
 
 function page(nodes, { hasNextPage = false, endCursor = null } = {}) {
     return {

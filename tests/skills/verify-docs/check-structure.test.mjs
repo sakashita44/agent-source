@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { checkStructure } from '../check-structure.mjs';
+import { checkStructure } from '../../../.rulesync/skills/verify-docs/scripts/check-structure.mjs';
 
 test('check-structure - detects structure correctly', () => {
   const markdown = `
