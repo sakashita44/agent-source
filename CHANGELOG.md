@@ -34,6 +34,7 @@
 - `plan`: 各スライスの Issue に、守る保証と変更が影響する既存の意向を記載させる。守る保証は変更が影響するものに限り、破れたときに誰が何を失うかを添えさせる
 - `release`: 開始前に、前回のリリース以降に外部への約束に変わった意向を棚卸しさせ、テストを自動で実行する経路の有無を確認させる。どちらも昇格を止める条件にはせず、結果をユーザーへ伝えさせる
 - `google-web-analytics`: ADC を `gemini-notebook` と共用する。必要なスコープに `notebook` が加わるため、[認証の準備](.rulesync/skills/google-web-analytics/references/setup.md)に従って Gemini Notebook API の有効化と同意画面へのスコープの追加を済ませ、適用後に各端末で ADC を作り直す必要がある
+- `00-global.md`、`03-subagent-codex.md`、`commit`、`subagent`、`google-web-analytics`: 禁止を表す「〜しない」および「〜しないこと」の終止を、事実の記述と区別できる禁止表現（「〜してはならない」「〜を禁止する」）へ改める。規則の内容と規範の強度は維持する
 
 ### Fixed
 
