@@ -14,10 +14,10 @@ function page(nodes, { hasNextPage = false, endCursor = null } = {}) {
     };
 }
 
-function thread({ isResolved = false, path = "src/a.ts", line = 10, body = "要確認", login = "reviewer" } = {}) {
+function thread({ isResolved = false, isOutdated = false, path = "src/a.ts", line = 10, body = "要確認", login = "reviewer" } = {}) {
     return {
         isResolved,
-        isOutdated: false,
+        isOutdated,
         path,
         line,
         comments: { nodes: [{ url: "https://example.invalid/1", body, author: { login } }] },
@@ -27,12 +27,18 @@ function thread({ isResolved = false, path = "src/a.ts", line = 10, body = "要�
 test("未解決スレッドだけを返す", async () => {
     const unresolved = await collectUnresolvedThreads({
         owner: "o", name: "n", number: 1,
-        runGh: async () => page([thread(), thread({ isResolved: true, path: "src/b.ts" })]),
+        runGh: async () => page([thread({ isOutdated: true }), thread({ isResolved: true, path: "src/b.ts" }), thread({ path: "src/c.ts" })]),
     });
 
-    assert.equal(unresolved.length, 1);
-    assert.equal(unresolved[0].path, "src/a.ts");
-    assert.equal(unresolved[0].author, "reviewer");
+    assert.deepEqual(unresolved.map((entry) => [entry.path, entry.outdated]), [["src/a.ts", true], ["src/c.ts", false]]);
+    assert.deepEqual(unresolved[0], {
+        path: "src/a.ts",
+        line: 10,
+        outdated: true,
+        author: "reviewer",
+        url: "https://example.invalid/1",
+        excerpt: "要確認",
+    });
 });
 
 test("未解決がない場合は空配列を返す", async () => {

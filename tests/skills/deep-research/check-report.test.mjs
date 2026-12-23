@@ -6,9 +6,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-    EXIT_FAIL,
-    EXIT_PASS,
-    EXIT_UNVERIFIED,
     checkLinkReachability,
     extractSourceUrls,
     findFootnoteProblems,
@@ -234,14 +231,17 @@ const VALID_REPORT = [
     "",
 ].join("\n");
 
-function runCli(files, args) {
+const OFFLINE_FETCH = "async () => { throw new Error('offline'); }";
+
+function runCli(files, args, { fetchSource } = {}) {
+    const nodeArgs = fetchSource ? ["--import", `data:text/javascript,globalThis.fetch = ${fetchSource};`] : [];
     const dir = mkdtempSync(join(tmpdir(), "check-report-"));
     try {
         for (const [name, content] of Object.entries(files)) {
             writeFileSync(join(dir, name), content);
         }
         const resolved = args.map((arg) => (arg in files ? join(dir, arg) : arg));
-        return spawnSync(process.execPath, [SCRIPT, ...resolved], { encoding: "utf8" });
+        return spawnSync(process.execPath, [...nodeArgs, SCRIPT, ...resolved], { encoding: "utf8" });
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -250,17 +250,17 @@ function runCli(files, args) {
 test("CLI: 条件を満たすレポートはPASSで終了コード0を返す", () => {
     const result = runCli({ "report.md": VALID_REPORT, "sources.md": "- https://example.invalid/a\n- https://example.invalid/b\n" },
         ["--report", "report.md", "--min-sources", "2", "--ledger", "sources.md"]);
-    assert.equal(result.status, EXIT_PASS, result.stdout);
+    assert.equal(result.status, 0, result.stdout);
     assert.match(result.stdout, /RESULT: PASS/);
 });
 
-test("CLI: 偽陽性の入力はFAILで終了コード1を返す", () => {
+test("CLI: 条件を満たさないレポートはFAILで終了コード1を返す", () => {
     const report = VALID_REPORT
         .replace("別の事実である[^2]。", "別の事実である[^3]。")
         .replace("[^2]: <https://example.invalid/b>", "[^2]: <https://example.invalid/a?variant=1>");
     const result = runCli({ "report.md": report, "sources.md": "- https://example.invalid/a\n" },
         ["--report", "report.md", "--min-sources", "2", "--ledger", "sources.md"]);
-    assert.equal(result.status, EXIT_FAIL, result.stdout);
+    assert.equal(result.status, 1, result.stdout);
     assert.match(result.stdout, /FAIL: Sourcesのユニークurl数 1 \(< 2\)/);
     assert.match(result.stdout, /FAIL: 脚注 \[\^3\] がSourcesに定義されていない/);
     assert.match(result.stdout, /FAIL: セクション「現状」に文中引用がない/);
@@ -270,24 +270,46 @@ test("CLI: 偽陽性の入力はFAILで終了コード1を返す", () => {
 test("CLI: 調査台帳にないurlがあるとFAILを返す", () => {
     const result = runCli({ "report.md": VALID_REPORT, "sources.md": "- https://example.invalid/a\n" },
         ["--report", "report.md", "--min-sources", "2", "--ledger", "sources.md"]);
-    assert.equal(result.status, EXIT_FAIL, result.stdout);
+    assert.equal(result.status, 1, result.stdout);
     assert.match(result.stdout, /FAIL: 調査台帳にないurl https:\/\/example.invalid\/b/);
 });
 
 test("CLI: 存在しないレポートや不正な引数は終了コード1を返す", () => {
     const missing = runCli({}, ["--report", "missing.md", "--min-sources", "1"]);
-    assert.equal(missing.status, EXIT_FAIL);
+    assert.equal(missing.status, 1);
     assert.match(missing.stdout, /RESULT: FAIL/);
 
     const invalid = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "10junk"]);
-    assert.equal(invalid.status, EXIT_FAIL);
+    assert.equal(invalid.status, 1);
     assert.match(invalid.stderr, /non-negative integer/);
 });
 
-// `.invalid` はRFC 6761で名前解決しないと定められているため、全件が通信エラーになりオフライン扱いになる。
 test("CLI: リンクの到達性を確認できない場合はUNVERIFIEDで終了コード2を返す", () => {
-    const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "2", "--check-links"]);
-    assert.equal(result.status, EXIT_UNVERIFIED, result.stdout);
+    const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "2", "--check-links"],
+        { fetchSource: OFFLINE_FETCH });
+    assert.equal(result.status, 2, result.stdout);
     assert.match(result.stdout, /SKIP: /);
     assert.match(result.stdout, /RESULT: UNVERIFIED/);
+});
+
+test("CLI: 他の検査が不合格ならリンクの到達性を確認できなくてもFAILを返す", () => {
+    const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "3", "--check-links"],
+        { fetchSource: OFFLINE_FETCH });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /RESULT: FAIL/);
+});
+
+test("CLI: すべてのリンクへ到達できればPASSで終了コード0を返す", () => {
+    const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "2", "--check-links"],
+        { fetchSource: "async () => ({ ok: true, status: 200 })" });
+    assert.equal(result.status, 0, result.stdout);
+    assert.match(result.stdout, /RESULT: PASS/);
+});
+
+test("CLI: 到達できないリンクがあるとFAILを返す", () => {
+    const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "2", "--check-links"],
+        { fetchSource: "async (url) => url.endsWith('/b') ? { ok: false, status: 404 } : { ok: true, status: 200 }" });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /https:\/\/example.invalid\/b/);
+    assert.match(result.stdout, /RESULT: FAIL/);
 });

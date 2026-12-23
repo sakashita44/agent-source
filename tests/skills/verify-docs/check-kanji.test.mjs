@@ -18,10 +18,11 @@ test('check-kanji - detects kanji correctly', () => {
   const result = checkKanji(markdown, data).join('\n');
   assert.match(result, /从 \(line 2\) — 日本語では使われない簡体字。/);
   assert.match(result, /話 \(line 2\) — 表外字。/);
+  assert.doesNotMatch(result, /[私日本語] \(line/);
   assert.match(result, /「及び」1 件 \/ 「および」1 件 — 表記を統一/);
 });
 
-test('check-kanji - code fences are ignored', () => {
+test('check-kanji - code fences are ignored and detection resumes after them', () => {
   const data = {
     joyoSet: new Set(['あ']),
     simplifiedSet: new Set(['从']),
@@ -29,11 +30,19 @@ test('check-kanji - code fences are ignored', () => {
   };
 
   const markdown = `
+\`\`\`\`markdown
 \`\`\`
 从
 \`\`\`
+从
+\`\`\`\`
+~~~markdown
+从
+~~~
 \`/从/\`
+話
 `;
   const result = checkKanji(markdown, data).join('\n');
   assert.doesNotMatch(result, /从/);
+  assert.match(result, /話 \(line 12\) — 表外字。/);
 });
