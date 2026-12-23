@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { clientName, compareFields, idleMinutes, isProcessAlive, listDetails, readState } from "./vault-core.mjs";
+import { parseSecretChanges } from "./secret-fields.mjs";
 import { waitForUnlock, waitTimeoutMs } from "./unlock-wait.mjs";
 
 const START_WAIT_MS = 90 * 1000;
@@ -19,7 +20,9 @@ const USAGE = [
     "  bw-vault.mjs list [--search <text>] [--with uris,username,dates,fields,flags,sshKey,card,passkeys]",
     "  bw-vault.mjs compare --field <fields> (--item <name> [--item <name>...] | --search <text> | --all)",
     "  bw-vault.mjs notes (--item <name> [--item <name>...] | --search <text> | --all) --reason <text>",
-    "  bw-vault.mjs edit --item <name> [--rename <name>] [--notes <text> | --append-notes <text>] [--uris <json>] [--username <name>] [--folder <folder> | --no-folder] --reason <text>",
+    "  bw-vault.mjs edit --item <name> [--rename <name>] [--notes <text> | --append-notes <text>] [--uris <json>] [--username <name>] [--folder <folder> | --no-folder] [--set-fields <json>] [--remove-field <name>...] [--prompt <target>...] [--clear <target>...] --reason <text>",
+    "  bw-vault.mjs create --name <name> [--folder <folder>] [--username <name>] [--uris <json>] [--notes <text>] [--set-fields <json>] [--prompt <target>...] --reason <text>",
+    "    <target> is password, totp, or field:<name>. The user types the value for --prompt in the bitwarden-vault window.",
     "  bw-vault.mjs move --item <name> [--item <name>...] (--folder <folder> | --no-folder) --reason <text>",
     "  bw-vault.mjs folders",
     "  bw-vault.mjs folder-create --name <folder> --reason <text>",
@@ -206,6 +209,12 @@ function singleItem(items) {
     return items[0];
 }
 
+function validatedSecretChanges(values) {
+    const options = { setFields: values["set-fields"], removeFields: values["remove-field"], prompts: values.prompt, clears: values.clear };
+    parseSecretChanges(options);
+    return options;
+}
+
 function toggleOption(values, name) {
     const positive = values[name];
     const negative = values[`no-${name}`];
@@ -231,6 +240,10 @@ function parse(argv) {
                 notes: { type: "string" },
                 "append-notes": { type: "string" },
                 uris: { type: "string" },
+                "set-fields": { type: "string" },
+                "remove-field": { type: "string", multiple: true },
+                prompt: { type: "string", multiple: true },
+                clear: { type: "string", multiple: true },
                 "check-exposed": { type: "boolean" },
                 repo: { type: "string" },
                 name: { type: "string" },
@@ -301,6 +314,21 @@ export async function run(argv) {
                 username: values.username,
                 folder: values.folder,
                 noFolder: values["no-folder"],
+                ...validatedSecretChanges(values),
+                reason: values.reason,
+                client,
+            });
+        case "create":
+            if (values["remove-field"] !== undefined || values.clear !== undefined) {
+                throw new Error(`--remove-field and --clear are for edit, not create.\n${USAGE}`);
+            }
+            return callBroker("/create", {
+                name: values.name,
+                folder: values.folder,
+                username: values.username,
+                uris: values.uris,
+                notes: values.notes,
+                ...validatedSecretChanges(values),
                 reason: values.reason,
                 client,
             });

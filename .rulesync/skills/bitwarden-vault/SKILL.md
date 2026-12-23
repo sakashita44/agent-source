@@ -6,13 +6,15 @@ description: >-
   items with their URIs, usernames, card metadata, and passkey registrations to
   reconcile them with a credential ledger, comparing secret fields across items
   without revealing values, reading notes, renaming items, updating their notes,
-  URIs, and usernames, listing and creating folders, moving one or more items
-  between folders, reading the public key and fingerprint of an SSH key item to
-  compare it with a local key, checking password strength and reuse, registering
-  a secret as a GitHub Actions secret, refreshing sudo authentication on a
-  remote host over ssh, or generating and saving a new random password or
-  passphrase. A broker process in a window on the user's Windows desktop holds
-  the unlocked vault and asks the user to approve each transfer.
+  URIs, and usernames, adding, updating, or removing custom fields, creating or
+  updating items whose secret values the user enters directly in the window,
+  listing and creating folders, moving one or more items between folders,
+  reading the public key and fingerprint of an SSH key item to compare it with a
+  local key, checking password strength and reuse, registering a secret as a
+  GitHub Actions secret, refreshing sudo authentication on a remote host over
+  ssh, or generating and saving a new random password or passphrase. A broker
+  process in a window on the user's Windows desktop holds the unlocked vault and
+  asks the user to approve each transfer.
 ---
 
 # Bitwarden Vault
@@ -51,7 +53,9 @@ Windows の Codex では、仲介プロセスの起動と付属スクリプト�
 
 ## 操作
 
-`send`、`generate`、`edit`、`move`、`folder-create` と、内容のある項目を対象とする `notes` は、仲介プロセスのウィンドウで利用者が承認した場合に限り実行される。`--reason` には、利用者が承認の可否を判断できるよう、目的と影響を日本語で具体的に指定すること。応答の `approved` が `false` の場合は、利用者が要求を拒否したことを示す。拒否時に利用者が入力した理由は `reason` に返される。`reason` が `null` でない場合は、その理由に沿って対応を見直すこと。`reason` が `null` の場合は、理由を利用者に確認し、同じ要求を繰り返さないこと。ただし `cancelled` が `true` の場合は、利用者が拒否したのではなく、仲介プロセスの終了によって要求が取り消されている。`start` で仲介プロセスを起動し直してから、同じ要求をやり直してよい。
+`send`、`generate`、`create`、`edit`、`move`、`folder-create` と、内容のある項目を対象とする `notes` は、仲介プロセスのウィンドウで利用者が承認した場合に限り実行される。`--reason` には、利用者が承認の可否を判断できるよう、目的と影響を日本語で具体的に指定すること。応答の `approved` が `false` の場合は、利用者が要求を拒否したことを示す。拒否時に利用者が入力した理由は `reason` に返される。`reason` が `null` でない場合は、その理由に沿って対応を見直すこと。`reason` が `null` の場合は、理由を利用者に確認し、同じ要求を繰り返さないこと。ただし `cancelled` が `true` の場合は、利用者が拒否したのではなく、仲介プロセスの終了によって要求が取り消されている。`start` で仲介プロセスを起動し直してから、同じ要求をやり直してよい。また、`inputCancelled` が `true` の場合は、承認の後に利用者が秘密値の入力を中止しており、何も保存されていない。利用者の意向を確認せずに、同じ要求を繰り返してはならない。
+
+秘密値をチャット、`--notes`、`--set-fields` の `text` で受け渡してはならない。利用者が知っている秘密値は `--prompt` で入力してもらう。
 
 承認を求める操作は、利用者が承認するまで応答を返さない。コマンドの実行に時間制限があるエージェントでは、制限を 10 分程度に設定すること。応答を待たずに付属スクリプトが中断された場合、その要求は取り消され、利用者が後から承認しても実行されない。
 
@@ -66,7 +70,7 @@ node <Skill のディレクトリ>/scripts/bw-vault.mjs list [--search <文字�
 - `uris`: URI と、URI ごとの自動入力の判定方法（`default`、`domain`、`host`、`startsWith`、`exact`、`regex`、`never`）。`default` は Bitwarden アプリの既定設定に従うことを示す。既定の設定そのものは取得できない
 - `username`: ユーザー名
 - `dates`: 作成日時、更新日時、パスワードの最終変更日時
-- `fields`: カスタムフィールドの名前と種別。値は含まれない
+- `fields`: カスタムフィールドの名前、種別、値の有無（`hasValue`）。リンクのフィールドでは、`hasValue` の代わりに参照先（`linkedTo`）を返す。値そのものは含まれない
 - `flags`: メモと TOTP の有無、お気に入り、マスターパスワードの再要求の設定
 - `sshKey`: SSH キーの項目の公開鍵とフィンガープリント（`SHA256:` で始まる形式）。秘密鍵は含まれない。SSH キー以外の項目では `null` となる。手元の鍵と照合する場合は、`ssh-keygen -lf <公開鍵のファイル>` が出力するフィンガープリントと比較すること
 - `card`: カード項目のブランド、名義人、有効期限（月・年）、カード番号の下 4 桁。カード番号の全桁とセキュリティコード（CVV）は含まれない。カード以外の項目では `null` となる。空白とハイフンを除いたカード番号が 8 桁未満の項目と、数字以外を含む項目では、下 4 桁（`last4`）が `null` となる
@@ -104,10 +108,10 @@ node <Skill のディレクトリ>/scripts/bw-vault.mjs folder-create --name <�
 node <Skill のディレクトリ>/scripts/bw-vault.mjs notes (--item <項目名> [--item <項目名>...] | --search <文字列> | --all) --reason <説明>
 ```
 
-項目の名前、メモ、URI、ユーザー名と、項目を格納するフォルダを変更する。パスワード、TOTP、カスタムフィールドは変更できない。変更前と変更後の内容が仲介プロセスのウィンドウに表示され、利用者が承認した場合に限り保存される。承認を待つ間に別の場所で同じ項目が変更された場合は、保存されずにエラーとなる。
+項目の名前、メモ、URI、ユーザー名、フォルダ、パスワード、TOTP、およびカスタムフィールドを変更する。変更前と変更後の内容が仲介プロセスのウィンドウに表示され、利用者が承認した場合に限り保存される。承認を待つ間に別の場所で同じ項目が変更された場合は、保存されずにエラーとなる。
 
 ```bash
-node <Skill のディレクトリ>/scripts/bw-vault.mjs edit --item <項目名> [--rename <新しい項目名>] [--notes <メモ> | --append-notes <追記する文>] [--uris <JSON>] [--username <ユーザー名>] [--folder <フォルダ名> | --no-folder] --reason <説明>
+node <Skill のディレクトリ>/scripts/bw-vault.mjs edit --item <項目名> [--rename <新しい項目名>] [--notes <メモ> | --append-notes <追記する文>] [--uris <JSON>] [--username <ユーザー名>] [--folder <フォルダ名> | --no-folder] [--set-fields <JSON>] [--remove-field <名前>...] [--prompt <対象>...] [--clear <対象>...] --reason <説明>
 ```
 
 - `--rename`: 新しい項目名は `{対象サービス}-{種別}-{ラベル}` の命名規則に従うこと（規則は `generate` の説明を参照のこと）。同名の項目がすでに存在する場合は拒否される
@@ -117,6 +121,12 @@ node <Skill のディレクトリ>/scripts/bw-vault.mjs edit --item <項目名> 
 - `--username`: ログイン項目のユーザー名を置き換える。空文字列を指定するとユーザー名を削除する
 - `--folder`: 項目を指定したフォルダへ移動する。種別を問わず移動できる。フォルダ名は完全一致で照合され、存在しないフォルダは作成されずに拒否される。フォルダが必要な場合は、先に `folder-create` で作成すること
 - `--no-folder`: 項目のフォルダ指定を解除する
+- `--set-fields`: カスタムフィールドを追加または更新する。`[{"name":"店番","type":"text","value":"001"},{"name":"有効","type":"boolean","value":true},{"name":"ログインID","type":"linked","linkedTo":"username"},{"name":"取引パスワード","type":"hidden"}]` のような空でない JSON 配列で指定する。同じ名前のフィールドが項目にある場合は値を更新し、ない場合は追加する。指定していないフィールドは変更されない。既存のフィールドの種別は変更できない。`hidden` に `value` は指定できず、値は `--prompt` で利用者に入力してもらう（既存の `hidden` フィールドを更新する場合も `--prompt` を併用する）。`text` の `value` は空にできない。`linkedTo` に指定できる値は、ログイン項目では `username` と `password` とし、カード項目と ID 項目はエラーに示される一覧に従う
+- `--remove-field`: 指定した名前のカスタムフィールドをフィールドごと削除する。繰り返し指定できる
+- `--prompt`: 承認後に、利用者が仲介プロセスのウィンドウで値を入力する。繰り返し指定できる。対象は `password`、`totp`、`field:<名前>`（`hidden` フィールドだけ。同じ要求の `--set-fields` で追加するフィールドも指定できる）のいずれかとする。複数行の値は入力できない。`totp` には認証アプリ用のキーまたは otpauth の URI を入力する
+- `--clear`: 対象の値だけを消去し、フィールドは残す。繰り返し指定できる。対象の書式は `--prompt` と同じであるが、`text` フィールドも指定できる
+
+同名のカスタムフィールドが項目に複数ある場合は、その名前への操作が拒否される。1 つの対象に対して複数の変更（同じフィールドへの `--set-fields` と `--remove-field`、`--prompt` と `--clear` など）は指定できない。ただし、同じ要求の `--set-fields` で定義した `hidden` フィールドに対する `--prompt` の併用は許可される。
 
 複数の項目を、1 回の承認でまとめて同じフォルダへ移動する。対象は `--item` の繰り返しで指定し、`--search` と `--all` は受け付けない。すでに移動先フォルダに存在する項目は変更されず、応答の `unchanged` に出力される。保存の直前に、承認を待つ間に別の場所で変更された項目がないか照合され、1 件でも該当すればどの項目も移動されずにエラーとなる。保存の途中で失敗した場合は、失敗前に移動された項目がエラー情報に出力される。
 
@@ -165,14 +175,27 @@ node <Skill のディレクトリ>/scripts/bw-vault.mjs generate --name <項目�
 node <Skill のディレクトリ>/scripts/bw-vault.mjs generate --name <項目名> [--folder <フォルダ名>] [--username <ユーザー名>] [--uris <JSON>] [--notes <メモ>] --passphrase [--words <3〜20>] [--separator <1文字>] [--capitalize] [--include-number] --reason <説明>
 ```
 
-- `--folder`: 既存のフォルダ名を指定する。フォルダ名は完全一致で照合され、存在しないフォルダは拒否される。フォルダに所属しない項目として保存する場合は省略する
+- `--folder`: 既存のフォルダ名を指定する。フォルダ名は完全一致で照合され、存在しないフォルダは拒否される
 - `--username`: 項目のユーザー名を登録する
 - `--uris`: 項目の URI を登録する。形式は `edit` の `--uris` と同じである
-- `--notes`: 項目のメモを登録する。秘密値はメモに含めないこと。メモの内容は承認画面に表示される
+- `--notes`: 項目のメモを登録する。メモの内容は承認画面に表示される
 - `--length` / `--uppercase` / `--lowercase` / `--number` / `--special`: 既定の生成方式である通常パスワード生成の条件を指定する。`--length` は 16〜128 の範囲で指定し、既定値は 32 である。`--uppercase`、`--lowercase`、`--number` は既定で有効であり、それぞれ `--no-` 付きのオプションで無効にできる。`--special` は既定で無効である。少なくとも 1 つの文字種を有効にすること。`--passphrase` とは併用できない
 - `--passphrase` / `--words` / `--separator` / `--capitalize` / `--include-number`: パスフレーズを生成する。`--words` は 3〜20 の範囲で指定し、既定値は 4 である。`--separator` には空白や制御文字を含まない 1 文字を指定し、既定値は `-` である。`--capitalize` を指定すると各単語の先頭が大文字になり、`--include-number` を指定すると数字が含まれる。通常パスワード生成のオプションとは併用できない
 
 保存した値を利用する場合は、続けて `send` で受け渡す。保存後は、項目の用途と期限を利用者が台帳に記録できるよう、項目名を利用者に報告すること。
+
+値を生成せずに新しいログイン項目を作成する。既存の認証情報や、外部サービスが発行した値を登録するときに用いる。パスワードを入力しない項目も作成できる。項目名の命名規則は `generate` と同じであり、同名の項目がすでに存在する場合は拒否される。
+
+```bash
+node <Skill のディレクトリ>/scripts/bw-vault.mjs create --name <項目名> [--folder <フォルダ名>] [--username <ユーザー名>] [--uris <JSON>] [--notes <メモ>] [--set-fields <JSON>] [--prompt <対象>...] --reason <説明>
+```
+
+- `--folder`: 既存のフォルダ名を指定する。フォルダ名は完全一致で照合され、存在しないフォルダは拒否される
+- `--username`: 項目のユーザー名を登録する
+- `--uris`: 項目の URI を登録する。形式は `edit` の `--uris` と同じである
+- `--notes`: 項目のメモを登録する。メモの内容は承認画面に表示される
+- `--set-fields`: カスタムフィールドを追加する。形式と制約は `edit` の `--set-fields` と同じである
+- `--prompt`: 承認後に、利用者が仲介プロセスのウィンドウで値を入力する。対象と制約は `edit` の `--prompt` と同じである
 
 ## 禁止事項
 
@@ -194,12 +217,17 @@ node <Skill のディレクトリ>/scripts/bw-vault.mjs generate --name <項目�
 | `No folder is named` | エラーに示された既存のフォルダ名から選択する。該当するフォルダがない場合は、作成するフォルダ名を利用者と決定し、`folder-create` で作成する |
 | `folders are named` | 同名のフォルダが複数存在する。利用者に Bitwarden での改名を依頼する |
 | `items are named` | 同名の項目が複数存在する。利用者に Bitwarden での改名を依頼する |
+| `custom fields in ... are named` | 対象項目に同名のカスタムフィールドが複数存在する。利用者に Bitwarden で一意な名前へ改名するよう依頼する |
+| `has no custom field named` | `list --with fields` で対象項目のカスタムフィールド名を確認する。新しく追加する場合は `--set-fields` を用いる |
 | `has no password` | 項目にパスワードが設定されていない。利用者に対象項目を確認する |
 | `does not follow the naming rule` | 命名規則に適合する項目名を利用者と決定する |
 | `already exists` | 同名の項目またはフォルダが存在する。別の名前を利用者と決定する。フォルダの場合は、既存のフォルダを利用するかを利用者に確認する |
 | `were changed elsewhere` | `list` で最新の内容を確認してから、`move` を再実行する |
 | `Moved before the failure` | エラーに示された項目は移動済みである。仲介プロセスのウィンドウに表示された `bw` のエラーの確認を利用者に依頼し、残りの項目だけを対象に `move` を再実行する |
 | `was changed elsewhere` | `list` や `notes` で最新の内容を確認してから、`edit` を再実行する |
+| `The type of custom field ... cannot be changed` | 既存のカスタムフィールドの種別は変更できない。変更する場合は、`edit --remove-field` で削除した後に、別の要求の `--set-fields` で追加する |
+| `is hidden, so its value cannot be given in the request` | `--set-fields` では `hidden` フィールドに `value` を指定できない。`value` を除き、`--prompt field:<名前>` を併用して利用者にウィンドウで入力してもらう |
+| `Give only one change for each target` | 1 つの対象に複数の変更は指定できない。1 つの変更に絞って指定し直す |
 | `Unknown --field value` | `compare` の `--field` には `password`、`totp`、`card.number`、`notes`、`field:<名前>` のいずれかを指定する |
 | `at least two --item values to compare` | `compare` で `--item` を用いる場合は、照合する項目を重複なく 2 件以上指定する |
 | `require --passphrase` | `--words`、`--separator`、`--capitalize`、`--include-number` は、`--passphrase` とあわせて指定する |
