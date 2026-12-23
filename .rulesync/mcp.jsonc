@@ -3,6 +3,10 @@
     "notion": {
       "type": "http",
       "url": "https://mcp.notion.com/mcp"
+    },
+    "dropbox": {
+      "type": "http",
+      "url": "https://mcp.dropbox.com/mcp"
     }
   },
   "claudecode": {

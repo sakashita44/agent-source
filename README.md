@@ -71,6 +71,7 @@
 - コマンドは、リポジトリルートを作業ディレクトリとして実行すること
 - 利用中のホームディレクトリへ適用する前に、dry-run で確認した書き込み対象を含め、残す必要がある設定やファイルを Git または別のバックアップで復元できるように準備すること
 - 一部のエージェントは実行時の環境変数を上書きするため、利用中のホームディレクトリへの適用はエージェント内から実行せず、通常の PowerShell から実行すること
+- 適用時は各環境の MCP サーバー設定全体が `.rulesync/mcp.jsonc` の内容で置き換わり、Claude Code（`claude mcp add` などで登録したユーザースコープの設定）、Codex、Antigravity のいずれでも手動登録した MCP サーバーは削除される。なお、Claude Code の `~/.claude.json` では `mcpServers` 以外の項目は保持される。残す必要がある MCP サーバーは、適用前に `.rulesync/mcp.jsonc` に定義すること
 
 ### 適用手順
 
@@ -175,7 +176,7 @@ agent-source/
 
 - ルール、Skill、サブエージェント定義: 4 環境すべて
 - hook: Claude Code と Codex CLI
-- MCP 設定: Claude Code を除く 3 環境
+- MCP 設定: 4 環境すべて（Notion MCP は Claude Code を除く 3 環境）
 - 許可ルール（`permissions`）: `antigravity-cli` のみ
 
 各機能の有効化条件と設計理由は、`rulesync.jsonc`、`.rulesync/hooks.jsonc`、`.rulesync/mcp.jsonc` を参照のこと。
