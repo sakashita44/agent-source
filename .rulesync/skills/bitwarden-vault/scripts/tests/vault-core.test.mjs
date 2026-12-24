@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { run } from "../bw-vault.mjs";
 import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges } from "../secret-fields.mjs";
-import { approveAndSave, createSecretBuffer, saveIfNameUnused, saveIfUnchanged } from "../secret-input.mjs";
+import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "../secret-input.mjs";
 import { UnlockExpiredError, WindowClosedError, waitForUnlock, waitTimeoutMs } from "../unlock-wait.mjs";
 import {
     applyEdit,
@@ -628,7 +628,7 @@ function unlockScenario(states, options = {}) {
     const steps = [...states];
     return waitForUnlock({
         timeoutMs: Infinity,
-        readLiveState: () => (steps.length > 1 ? steps.shift() : steps[0]),
+        readUnlockState: () => (steps.length > 1 ? steps.shift() : steps[0]),
         isRunning: async () => true,
         now: () => clock,
         sleep: async (ms) => {
@@ -645,9 +645,19 @@ test("解除の待機は、90 秒を過ぎてからの解除も検知する", as
     assert.equal(await unlockScenario([...Array(100).fill(LOCKED), UNLOCKED]), true);
 });
 
-test("解除の待機は、期限より前にウィンドウが閉じた場合と、期限の経過で終了した場合を区別する", async () => {
+const EXPIRED = { pid: LOCKED.pid, ready: false, expired: true };
+
+test("解除の待機は、ウィンドウが閉じた場合と時間切れで終了した場合を、確認した時刻によらず区別する", async () => {
     await assert.rejects(unlockScenario([LOCKED, LOCKED, null]), WindowClosedError);
-    await assert.rejects(unlockScenario([{ ...LOCKED, unlockBy: 1000 }, null]), UnlockExpiredError);
+    await assert.rejects(unlockScenario([{ ...LOCKED, unlockBy: 1000 }, null]), WindowClosedError);
+    await assert.rejects(unlockScenario([LOCKED, EXPIRED]), UnlockExpiredError);
+});
+
+test("解除の待機は、以前の仲介プロセスが残した時間切れの記録を、待機の結果として扱わない", async () => {
+    const previous = { ...EXPIRED, pid: 2 };
+    assert.equal(await unlockScenario([previous, LOCKED, UNLOCKED], { launchGraceMs: 10000 }), true);
+    await assert.rejects(unlockScenario([previous], { launchGraceMs: 10000 }), WindowClosedError);
+    await assert.rejects(unlockScenario([previous], { lastSeen: LOCKED }), WindowClosedError);
 });
 
 test("解除の待機は、期限を過ぎても残る未解除の状態を待ち続けない", async () => {
@@ -667,7 +677,8 @@ test("解除の待機は、指定時間を過ぎると未解除として返る",
 
 test("解除の待機は、待機を始める前に見えていた状態が消えた場合も原因を返す", async () => {
     await assert.rejects(unlockScenario([null], { lastSeen: LOCKED }), WindowClosedError);
-    await assert.rejects(unlockScenario([null], { lastSeen: { ...LOCKED, unlockBy: 0 } }), UnlockExpiredError);
+    await assert.rejects(unlockScenario([null], { lastSeen: { ...LOCKED, unlockBy: -24 * 60 * 60 * 1000 } }), WindowClosedError);
+    await assert.rejects(unlockScenario([EXPIRED], { lastSeen: LOCKED }), UnlockExpiredError);
 });
 
 test("解除の待機は、応答しない仲介プロセスを解除済みとも待機中とも扱わない", async () => {
@@ -844,8 +855,33 @@ test("空の入力と Ctrl+C は中止、複数行と制御文字は不正な入
     assert.equal(typeSecret("abc\u0003").result.status, "cancelled");
     assert.equal(typeSecret("line1\nline2\n").result.status, "invalid");
     assert.equal(typeSecret("line1\n", "line2").result.status, "invalid");
+    for (const chunks of [["line1\r", "\r"], ["line1\n\n"], ["line1\n", "\u001b[0mline2\n"], ["line1\n", "\u001b[A"], ["line1\u2028line2\r"], ["line1\u2029line2\r"], ["ab", "\u001b[Dcd\r"], ["ab", "\u001b", "[Dcd\r"], ["ab\u001b[D", "cd\r"], ["\nline2\r"], ["\r\nline2\r"], ["line1\r\n\n"], ["line1\r\n\r\n"], ["line1\u0085line2\r"], ["line1\u000bline2\r"], ["line1\u000cline2\r"]]) {
+        assert.equal(typeSecret(...chunks).result.status, "invalid", JSON.stringify(chunks));
+    }
+    assert.deepEqual(typeSecret("pass\r", "\n").result, { status: "entered", value: "pass" });
     assert.equal(typeSecret("a\tb\r").result.status, "invalid");
     assert.equal(typeSecret("a\u200bb\r").result.status, "invalid");
+});
+
+test("表示の直後に届き始めた入力は、途切れるまで無視し、後半だけを受け取らない", () => {
+    let clock = 0;
+    const isTypeAhead = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    const ignoredAt = (time) => {
+        clock = time;
+        return isTypeAhead();
+    };
+    assert.deepEqual([250, 350, 450].map(ignoredAt), [true, true, true]);
+    assert.deepEqual([600, 610].map(ignoredAt), [false, false]);
+    clock = 0;
+    const untouched = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    clock = 300;
+    assert.equal(untouched(), false);
+    clock = 0;
+    const early = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    for (const time of [50, 220]) {
+        clock = time;
+        assert.equal(early(), true, String(time));
+    }
 });
 
 async function saveScenario({ approval = { approved: true }, entries, abortDuring } = {}) {
@@ -863,7 +899,10 @@ async function saveScenario({ approval = { approved: true }, entries, abortDurin
             return entries ? entries[asked - 1] : { status: "entered", value: `${TYPED}-${key}` };
         },
         signal: controller.signal,
-        save: async (inputs) => saved.push([...inputs]),
+        save: async (inputs) => {
+            saved.push([...inputs]);
+            return true;
+        },
     });
     return { response, saved, asked };
 }
@@ -889,15 +928,49 @@ test("拒否、入力の中止、要求の取り消しでは保存しない", as
     }
 });
 
+test("保存の直前の同期中に要求が取り消されると保存しない", async () => {
+    const saves = {
+        edit: (options) => saveIfUnchanged({ item: bank, load: options.sync, ...options }),
+        create: (options) => saveIfNameUnused({ name: "Bank-Account-New", loadItems: async () => [await options.sync()], ...options }),
+    };
+    for (const [name, save] of Object.entries(saves)) {
+        for (const abort of [false, true]) {
+            const controller = new AbortController();
+            const written = [];
+            const response = await approveAndSave({
+                approve: async () => ({ approved: true }),
+                prompts: [],
+                readSecret: async () => assert.fail(),
+                signal: controller.signal,
+                save: () => save({
+                    signal: controller.signal,
+                    sync: async () => {
+                        if (abort) {
+                            controller.abort();
+                        }
+                        return bank;
+                    },
+                    build: () => bank,
+                    write: async (item) => written.push(item),
+                }),
+            });
+            assert.equal(written.length, abort ? 0 : 1, name);
+            assert.equal(response.approved, !abort, name);
+            assert.equal(response.cancelled === true, abort, name);
+        }
+    }
+});
+
 test("入力を待つ間に項目が変更されるか、同名の項目が作られると保存しない", async () => {
     const written = [];
     const write = async (item) => written.push(item);
-    await assert.rejects(saveIfUnchanged({ item: bank, load: async () => ({ ...bank, revisionDate: "r2" }), build: (item) => item, write }), /changed elsewhere/);
-    await assert.rejects(saveIfNameUnused({ name: bank.name, loadItems: async () => [bank], build: () => bank, write }), /already exists/);
+    const { signal } = new AbortController();
+    await assert.rejects(saveIfUnchanged({ signal, item: bank, load: async () => ({ ...bank, revisionDate: "r2" }), build: (item) => item, write }), /changed elsewhere/);
+    await assert.rejects(saveIfNameUnused({ signal, name: bank.name, loadItems: async () => [bank], build: () => bank, write }), /already exists/);
     assert.deepEqual(written, []);
-    await saveIfUnchanged({ item: bank, load: async () => ({ ...bank, notes: "最新" }), build: (item) => item, write });
+    await saveIfUnchanged({ signal, item: bank, load: async () => ({ ...bank, notes: "最新" }), build: (item) => item, write });
     assert.equal(written[0].notes, "最新");
-    await saveIfNameUnused({ name: bank.name, loadItems: async () => [{ ...bank, deletedDate: "d" }], build: () => bank, write });
+    await saveIfNameUnused({ signal, name: bank.name, loadItems: async () => [{ ...bank, deletedDate: "d" }], build: () => bank, write });
     assert.equal(written.length, 2);
 });
 
@@ -920,9 +993,9 @@ async function withFakeBroker(use) {
         // os.homedir() は Windows で USERPROFILE、POSIX で HOME を参照するため、両方を一時ディレクトリへ向ける。
         execFile(process.execPath, [CLI, ...args], { env: { ...process.env, USERPROFILE: home, HOME: home } }, (error, stdout, stderr) => resolve({ failed: error !== null, stdout, stderr }));
     });
-    const publish = () => {
+    const publish = (state = { pid: process.pid, ready: true, port: server.address().port, token: "t" }) => {
         mkdirSync(directory, { recursive: true });
-        writeFileSync(join(directory, "broker.json"), JSON.stringify({ pid: process.pid, ready: true, port: server.address().port, token: "t" }));
+        writeFileSync(join(directory, "broker.json"), JSON.stringify(state));
     };
     try {
         await use({ cli, publish, received });
@@ -930,6 +1003,14 @@ async function withFakeBroker(use) {
         server.close();
         rmSync(home, { recursive: true, force: true });
     }
+}
+
+async function withFakeBrokerResult(use) {
+    let result;
+    await withFakeBroker(async (broker) => {
+        result = await use(broker);
+    });
+    return result;
 }
 
 test("wait は、仲介プロセスがなければ失敗し、解除済みなら成功する", async () => {
@@ -941,6 +1022,20 @@ test("wait は、仲介プロセスがなければ失敗し、解除済みなら
         assert.equal(JSON.parse(stdout).unlocked, true);
         assert.equal((await cli("wait", "--timeout", "0")).failed, true);
     });
+});
+
+test("wait は、待機中の時間切れとウィンドウの閉鎖を、異なるエラーで返す", async () => {
+    const outcome = (last) => withFakeBrokerResult(async ({ cli, publish }) => {
+        publish({ pid: process.pid, ready: false, unlockBy: Date.now() + 60000 });
+        const waiting = cli("wait");
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        publish(last);
+        return waiting;
+    });
+    const [expired, closed] = await Promise.all([outcome({ pid: process.pid, ready: false, expired: true }), outcome(null)]);
+    assert.ok(expired.failed && closed.failed);
+    assert.match(expired.stderr, /idle timeout/);
+    assert.match(closed.stderr, /window closed/);
 });
 
 test("create と edit は、繰り返し指定した変更をすべて仲介プロセスへ渡す", async () => {

@@ -48,7 +48,7 @@ import {
     usernameValue,
 } from "./vault-core.mjs";
 import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges, targetLabel } from "./secret-fields.mjs";
-import { approveAndSave, createSecretBuffer, saveIfNameUnused, saveIfUnchanged } from "./secret-input.mjs";
+import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "./secret-input.mjs";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
@@ -132,7 +132,7 @@ function readLine(prompt, signal) {
             return;
         }
         process.stdout.write(prompt);
-        const shownAt = Date.now();
+        const isTypeAhead = createTypeAheadFilter({ windowMs: TYPE_AHEAD_WINDOW_MS, quietMs: PASTE_SETTLE_MS });
         let value = "";
         const finish = (answer) => {
             stdin.off("data", onData);
@@ -145,7 +145,7 @@ function readLine(prompt, signal) {
         // コンソールの入力バッファに残った先行入力は、表示の直後に届く。直後の入力を無視し、利用者が表示を見る前の承認を防ぐ。
         const onData = (chunk) => {
             // 矢印キーなどの操作は、端末から ESC で始まるシーケンスとして届くため、入力に含めない。
-            if (Date.now() - shownAt < TYPE_AHEAD_WINDOW_MS || chunk.startsWith("\u001b")) {
+            if (isTypeAhead() || chunk.startsWith("\u001b")) {
                 return;
             }
             for (const char of chunk) {
@@ -188,7 +188,7 @@ function readMasked(prompt, signal) {
             return;
         }
         process.stdout.write(displaySafe(prompt));
-        const shownAt = Date.now();
+        const isTypeAhead = createTypeAheadFilter({ windowMs: TYPE_AHEAD_WINDOW_MS, quietMs: PASTE_SETTLE_MS });
         const buffer = createSecretBuffer();
         let settleTimer = null;
         const finish = (result) => {
@@ -202,7 +202,7 @@ function readMasked(prompt, signal) {
         };
         const onData = (chunk) => {
             // コンソールの入力バッファに残った先行入力は、表示の直後に届く。直後の入力を無視し、利用者が表示を見る前の誤入力を防ぐ。
-            if (Date.now() - shownAt < TYPE_AHEAD_WINDOW_MS) {
+            if (isTypeAhead()) {
                 return;
             }
             process.stdout.write(buffer.feed(chunk));
@@ -509,6 +509,14 @@ function sayInputNotice(prompts, requester) {
     }
 }
 
+async function trackSave(work) {
+    const saved = await track(work);
+    if (!saved) {
+        cancelRequest();
+    }
+    return saved;
+}
+
 async function handleEdit({
     item: itemName, rename, notes, appendNotes, uris, username, folder, noFolder,
     setFields, removeFields, prompts, clears, reason, client,
@@ -562,8 +570,9 @@ async function handleEdit({
         readSecret: (target) => readSecretInput(target, signal),
         signal,
         // bw edit item は項目全体を置き換える。承認を待つ間に別の端末で加えられた変更を上書きしないよう、同期してから更新日時を照合する。
-        save: (inputs) => track(saveIfUnchanged({
+        save: (inputs) => trackSave(saveIfUnchanged({
             item,
+            signal,
             load: async () => {
                 await checkedBw(["sync"]);
                 return JSON.parse(await checkedBw(["get", "item", item.id]));
@@ -621,8 +630,9 @@ async function handleCreate({ name, folder, username, uris, notes, setFields, pr
         prompts: secretChanges.prompts,
         readSecret: (target) => readSecretInput(target, signal),
         signal,
-        save: (inputs) => track(saveIfNameUnused({
+        save: (inputs) => trackSave(saveIfNameUnused({
             name,
+            signal,
             loadItems: async () => {
                 await checkedBw(["sync"]);
                 return JSON.parse(await checkedBw(["list", "items"]));
@@ -903,7 +913,7 @@ const ROUTE_TITLES = {
 
 function resetIdleTimer() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => shutdown(`${idleLimitMinutes} 分間操作がなかったため`), idleLimitMinutes * 60 * 1000);
+    idleTimer = setTimeout(() => shutdown(`${idleLimitMinutes} 分間操作がなかったため`, { idle: true }), idleLimitMinutes * 60 * 1000);
 }
 
 function isAuthorized(request, port) {
@@ -1013,7 +1023,7 @@ function createStateFile() {
 }
 
 async function isStale(state) {
-    if (!state || !isProcessAlive(state.pid)) {
+    if (!state || state.expired || !isProcessAlive(state.pid)) {
         return true;
     }
     return state.ready === true && !(await canConnect(state.port));
@@ -1037,7 +1047,15 @@ function removeOwnStateFile() {
     }
 }
 
-function lockAndClose(reason) {
+function replaceStateFile(state) {
+    // 付属スクリプトと他の仲介プロセスが状態ファイルを読むため、書き込み途中の内容を読まれないよう、別名で書いてから置き換える。
+    const pending = `${STATE_FILE}.${process.pid}.tmp`;
+    writeFileSync(pending, JSON.stringify(state), { mode: 0o600 });
+    renameSync(pending, STATE_FILE);
+}
+
+function lockAndClose(reason, { idle }) {
+    const expired = idle && !session;
     if (session) {
         const result = spawnSync("bw", ["lock"], { env: bwEnv(), stdio: "ignore", windowsHide: true });
         session = null;
@@ -1047,13 +1065,17 @@ function lockAndClose(reason) {
     } else {
         say(`${reason}、終了します。`);
     }
-    removeOwnStateFile();
+    if (expired && readState()?.pid === process.pid) {
+        replaceStateFile({ pid: process.pid, ready: false, expired: true });
+    } else {
+        removeOwnStateFile();
+    }
     say(workRunning ? "実行中のコマンドが終わってから、このウィンドウを閉じます。" : "このウィンドウは 3 秒後に閉じます。");
     // stop の HTTP 応答を返し終え、利用者がウィンドウの最終表示を確認できるまで待機してから終了する。
     activeWork.then(() => delay(CLOSE_DELAY_MS)).then(() => process.exit(0));
 }
 
-function shutdown(reason, { immediate = false } = {}) {
+function shutdown(reason, { immediate = false, idle = false } = {}) {
     if (shuttingDown) {
         return;
     }
@@ -1063,11 +1085,11 @@ function shutdown(reason, { immediate = false } = {}) {
     server?.close();
     section("終了");
     if (immediate || !workRunning) {
-        lockAndClose(reason);
+        lockAndClose(reason, { idle });
         return;
     }
     say("実行中の処理が終わってから、保管庫をロックして終了します。");
-    activeWork.then(() => lockAndClose(reason));
+    activeWork.then(() => lockAndClose(reason, { idle }));
 }
 
 async function unlock() {
@@ -1129,10 +1151,7 @@ async function main() {
     server = createServer((request, response) => handleRequest(request, response, server.address().port));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address();
-    // 付属スクリプトと他の仲介プロセスが状態ファイルを読むため、書き込み途中の内容を読まれないよう、別名で書いてから置き換える。
-    const pending = `${STATE_FILE}.${process.pid}.tmp`;
-    writeFileSync(pending, JSON.stringify({ port, token, pid: process.pid, ready: true }), { mode: 0o600 });
-    renameSync(pending, STATE_FILE);
+    replaceStateFile({ port, token, pid: process.pid, ready: true });
     resetIdleTimer();
     say(
         "",

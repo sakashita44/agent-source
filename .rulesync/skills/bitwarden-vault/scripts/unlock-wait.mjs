@@ -21,16 +21,13 @@ function windowClosedError() {
     return new WindowClosedError("The bitwarden-vault window closed before the vault was unlocked. Ask the user what the window showed, then run start again.");
 }
 
-function goneError(lastSeen, now) {
-    if (Number.isFinite(lastSeen?.unlockBy) && now >= lastSeen.unlockBy) {
-        return new UnlockExpiredError("The bitwarden-vault broker exited because the master password was not entered before its idle timeout. Ask the user whether to continue, then run start again.");
-    }
-    return windowClosedError();
+function unlockExpiredError() {
+    return new UnlockExpiredError("The bitwarden-vault broker exited because the master password was not entered before its idle timeout. Ask the user whether to continue, then run start again.");
 }
 
 export async function waitForUnlock({
     timeoutMs,
-    readLiveState,
+    readUnlockState,
     isRunning,
     lastSeen = null,
     launchGraceMs = 0,
@@ -40,8 +37,12 @@ export async function waitForUnlock({
     const startedAt = now();
     let seen = lastSeen;
     while (true) {
-        const state = readLiveState();
-        if (state) {
+        const state = readUnlockState();
+        if (state?.expired) {
+            if (state.pid === seen?.pid) {
+                throw unlockExpiredError();
+            }
+        } else if (state) {
             seen = state;
             if (state.ready) {
                 if (await isRunning()) {
@@ -50,10 +51,11 @@ export async function waitForUnlock({
                 throw windowClosedError();
             }
             if (now() >= state.unlockBy + DEADLINE_GRACE_MS) {
-                throw goneError(state, now());
+                throw unlockExpiredError();
             }
-        } else if (seen || now() - startedAt >= launchGraceMs) {
-            throw goneError(seen, now());
+        }
+        if ((!state || state.expired) && (seen || now() - startedAt >= launchGraceMs)) {
+            throw windowClosedError();
         }
         const remaining = timeoutMs - (now() - startedAt);
         if (remaining <= 0) {

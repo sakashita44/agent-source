@@ -41,9 +41,14 @@ const NOT_UNLOCKED = "The bitwarden-vault window is open, but the vault is not u
 
 class BrokerUnavailableError extends Error {}
 
-function liveBrokerState() {
+function unlockState() {
     const state = readState();
-    return state && isProcessAlive(state.pid) ? state : null;
+    return state && (state.expired || isProcessAlive(state.pid)) ? state : null;
+}
+
+function liveBrokerState() {
+    const state = unlockState();
+    return state?.expired ? null : state;
 }
 
 function post(port, token, path, body) {
@@ -142,8 +147,8 @@ async function start(client, requestedMinutes) {
     }
     const unlocked = await waitForUnlock({
         timeoutMs: START_WAIT_MS,
-        readLiveState: () => {
-            const state = liveBrokerState();
+        readUnlockState: () => {
+            const state = unlockState();
             return state?.pid === stalePid ? null : state;
         },
         isRunning,
@@ -159,7 +164,7 @@ async function wait(requestedTimeout) {
     if (!state || (state.ready && !(await isRunning()))) {
         throw new BrokerUnavailableError(NOT_RUNNING);
     }
-    if (!(await waitForUnlock({ timeoutMs, readLiveState: liveBrokerState, isRunning, lastSeen: state }))) {
+    if (!(await waitForUnlock({ timeoutMs, readUnlockState: unlockState, isRunning, lastSeen: state }))) {
         throw new Error("The vault is still locked and the bitwarden-vault window is still open: --timeout passed. Run `bw-vault.mjs wait` again to keep waiting.");
     }
     return { unlocked: true, message: "The vault is unlocked." };
