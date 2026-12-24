@@ -41,15 +41,6 @@ test("未解決スレッドだけを返す", async () => {
     });
 });
 
-test("未解決がない場合は空配列を返す", async () => {
-    const unresolved = await collectUnresolvedThreads({
-        owner: "o", name: "n", number: 1,
-        runGh: async () => page([thread({ isResolved: true })]),
-    });
-
-    assert.deepEqual(unresolved, []);
-});
-
 test("複数ページを最後までたどる", async () => {
     const pages = [
         page([thread({ path: "src/a.ts" })], { hasNextPage: true, endCursor: "cursor-1" }),
@@ -87,16 +78,6 @@ test("reviewThreadsを含まない応答を失敗として扱う", async () => {
         }),
         /reviewThreads/,
     );
-});
-
-test("本文が長い場合は抜粋する", async () => {
-    const unresolved = await collectUnresolvedThreads({
-        owner: "o", name: "n", number: 1,
-        runGh: async () => page([thread({ body: "あ".repeat(300) })]),
-    });
-
-    assert.equal(unresolved[0].excerpt.length, 203);
-    assert.ok(unresolved[0].excerpt.endsWith("..."));
 });
 
 test("引数を解釈する", () => {

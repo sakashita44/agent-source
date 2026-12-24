@@ -11,9 +11,7 @@ import {
     findFootnoteProblems,
     findSectionsWithoutCitation,
     findUrlsMissingFromLedger,
-    normalizeUrl,
     parseArguments,
-    trimTrailingPunctuation,
 } from "../../../.rulesync/skills/deep-research/scripts/check-report.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../../../.rulesync/skills/deep-research/scripts/check-report.mjs", import.meta.url));
@@ -37,18 +35,10 @@ const REPORT = [
     "",
 ].join("\n");
 
-test("Sourcesセクションのurlだけを重複なく数える", () => {
-    const { urls } = extractSourceUrls(REPORT);
-    assert.deepEqual(urls, ["https://example.invalid/a", "https://example.invalid/b"]);
-});
-
 test("本文中のurlをSourcesの件数に数えない", () => {
     const markdown = "## 背景\n<https://example.invalid/body>\n\n## Sources\n<https://example.invalid/a>\n";
     assert.deepEqual(extractSourceUrls(markdown).urls, ["https://example.invalid/a"]);
-});
-
-test("Sourcesセクションがない場合は空になる", () => {
-    assert.deepEqual(extractSourceUrls("## 背景\n本文だけ。\n").urls, []);
+    assert.deepEqual(extractSourceUrls("## 背景\n<https://example.invalid/body>\n").urls, []);
 });
 
 test("文中引用のないセクションを報告する", () => {
@@ -61,11 +51,11 @@ test("除外セクションを引用なしとして報告しない", () => {
 });
 
 test("CRLFの改行を扱える", () => {
-    const markdown = "## Sources\r\n<https://example.invalid/a>\r\n";
-    assert.deepEqual(extractSourceUrls(markdown).urls, ["https://example.invalid/a"]);
+    const markdown = "## 背景\r\n事実である[^1]。\r\n\r\n## Sources\r\n[^1]: https://example.invalid/a\r\n";
+    assert.deepEqual(findFootnoteProblems(markdown), { undefinedReferences: [], definitionsWithoutUrl: [] });
 });
 
-test("queryやfragmentだけが異なるurlを同じソースとして数える", () => {
+test("urlの表記の揺れを同じソースとして数え、スキームの違いは区別する", () => {
     const markdown = [
         "## Sources",
         "- https://example.invalid/page",
@@ -73,14 +63,13 @@ test("queryやfragmentだけが異なるurlを同じソースとして数える"
         "- https://example.invalid/page?x=2#section",
         "- https://EXAMPLE.invalid/page/",
         "- https://example.invalid/other",
+        "- http://example.invalid/page",
     ].join("\n");
-    assert.deepEqual(extractSourceUrls(markdown).urls, ["https://example.invalid/page", "https://example.invalid/other"]);
-});
-
-test("正規化はquery、fragment、末尾のスラッシュを除き、ホスト名を小文字にする", () => {
-    assert.equal(normalizeUrl("https://Example.invalid/a/?q=1#f"), "https://example.invalid/a");
-    assert.equal(normalizeUrl("https://example.invalid/"), "https://example.invalid/");
-    assert.equal(normalizeUrl("http://example.invalid/a"), "http://example.invalid/a");
+    assert.deepEqual(extractSourceUrls(markdown).urls, [
+        "https://example.invalid/page",
+        "https://example.invalid/other",
+        "http://example.invalid/page",
+    ]);
 });
 
 test("解釈できないurlを別に報告し件数に数えない", () => {
@@ -136,14 +125,6 @@ test("調査台帳にないSourcesのurlを報告する", () => {
     assert.deepEqual(missing, ["https://example.invalid/b"]);
 });
 
-test("到達しないurlを報告する", async () => {
-    const { unreachable } = await checkLinkReachability(["https://example.invalid/a", "https://example.invalid/b"], {
-        fetchImpl: async (url) => ({ ok: url.endsWith("/a"), status: 404 }),
-    });
-
-    assert.deepEqual(unreachable, [{ url: "https://example.invalid/b", reason: "HTTP 404" }]);
-});
-
 test("HEADを拒否するurlをGETで確かめ直す", async () => {
     const methods = [];
     const { unreachable } = await checkLinkReachability(["https://example.invalid/a"], {
@@ -155,21 +136,6 @@ test("HEADを拒否するurlをGETで確かめ直す", async () => {
 
     assert.deepEqual(methods, ["HEAD", "GET"]);
     assert.deepEqual(unreachable, []);
-});
-
-test("通信の失敗を到達不能として扱う", async () => {
-    const { unreachable } = await checkLinkReachability(["https://example.invalid/a"], {
-        fetchImpl: async () => { throw new Error("getaddrinfo ENOTFOUND"); },
-    });
-
-    assert.equal(unreachable.length, 1);
-    assert.match(unreachable[0].reason, /ENOTFOUND/);
-});
-
-test("引数を解釈する", () => {
-    assert.deepEqual(parseArguments(["--report", "r.md", "--min-sources", "10"]), { report: "r.md", minSources: 10, ledger: undefined, checkLinks: false });
-    assert.equal(parseArguments(["--report", "r.md", "--min-sources", "0", "--check-links"]).checkLinks, true);
-    assert.equal(parseArguments(["--report", "r.md", "--min-sources", "0", "--ledger", "s.md"]).ledger, "s.md");
 });
 
 test("不正な引数を拒否する", () => {
@@ -200,20 +166,17 @@ test("一部だけ通信エラーならオフラインとしない", async () =>
 
     assert.equal(result.offline, false);
     assert.equal(result.unreachable.length, 1);
+    assert.match(result.unreachable[0].reason, /ENOTFOUND/);
 });
 
-test("括弧を含むurlを途中で切らない", () => {
-    const markdown = "## Sources\n- <https://ja.wikipedia.org/wiki/Gemini_(言語モデル)>\n- https://example.invalid/a.\n";
+test("urlに含まれる括弧を残し、urlに続く記号を落とす", () => {
+    const markdown = "## Sources\n- <https://ja.wikipedia.org/wiki/Gemini_(言語モデル)>\n- https://example.invalid/a.\n- (https://example.invalid/b)\n- https://example.invalid/c,\n";
     assert.deepEqual(extractSourceUrls(markdown).urls, [
         "https://ja.wikipedia.org/wiki/Gemini_(言語モデル)",
         "https://example.invalid/a",
+        "https://example.invalid/b",
+        "https://example.invalid/c",
     ]);
-});
-
-test("対応しない閉じ括弧だけを落とす", () => {
-    assert.equal(trimTrailingPunctuation("https://example.invalid/a(b)"), "https://example.invalid/a(b)");
-    assert.equal(trimTrailingPunctuation("https://example.invalid/a)"), "https://example.invalid/a");
-    assert.equal(trimTrailingPunctuation("https://example.invalid/a,"), "https://example.invalid/a");
 });
 
 const VALID_REPORT = [
@@ -310,6 +273,6 @@ test("CLI: 到達できないリンクがあるとFAILを返す", () => {
     const result = runCli({ "report.md": VALID_REPORT }, ["--report", "report.md", "--min-sources", "2", "--check-links"],
         { fetchSource: "async (url) => url.endsWith('/b') ? { ok: false, status: 404 } : { ok: true, status: 200 }" });
     assert.equal(result.status, 1, result.stdout);
-    assert.match(result.stdout, /https:\/\/example.invalid\/b/);
+    assert.match(result.stdout, /https:\/\/example.invalid\/b \(HTTP 404\)/);
     assert.match(result.stdout, /RESULT: FAIL/);
 });

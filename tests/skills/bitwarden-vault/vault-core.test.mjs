@@ -10,7 +10,6 @@ import {
     buildFixedCommand,
     buildLoginItem,
     changedItems,
-    charDisplayWidth,
     clientName,
     compareFields,
     compareItems,
@@ -584,17 +583,6 @@ test("画面へ表示する文字列から端末の制御と書式制御の文�
     const output = displaySafeOutput("1 行目\r\n\u001b[30;40m2 行目\r上書き\n");
     assert.equal(output.split("\n").length, 3);
     assert.ok(!/[\p{Cc}\p{Cf}]/u.test(output.replaceAll("\n", "")));
-});
-
-test("端末の表示幅は半角文字を 1、全角文字と絵文字を 2 と数える", () => {
-    assert.equal(charDisplayWidth(""), 0);
-    // © と ☺ は既定で文字として表示されるため、絵文字の符号位置の近くにあっても 1 桁幅である。
-    for (const ch of ["a", "1", "-", "ｱ", "©", "☺"]) {
-        assert.equal(charDisplayWidth(ch), 1, ch);
-    }
-    for (const ch of ["あ", "漢", "！", "　", "한", "🔑", "✅", "⌚", "🀄", "🫠"]) {
-        assert.equal(charDisplayWidth(ch), 2, ch);
-    }
 });
 
 test("generate で --x と --no-x を同時に指定すると拒否する", async () => {

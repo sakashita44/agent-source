@@ -65,23 +65,6 @@ test('check-links - コードフェンスの終了後は検出を再開する', 
   assert.match(result, /\[要見直し\] L9 「ここ」 -> after-tilde\.md/);
 });
 
-test('check-links - Reachability check via mock fetch', async () => {
-  const markdown = `
-[良いリンク](https://example.com/good)
-[悪いリンク](https://example.com/bad)
-`;
-  const mockFetch = async (url, options) => {
-    if (url === 'https://example.com/bad') {
-      return { ok: false, status: 404 };
-    }
-    return { ok: true, status: 200 };
-  };
-
-  const result = (await checkLinks(markdown, mockFetch)).join('\n');
-  assert.doesNotMatch(result, /良いリンク/);
-  assert.match(result, /悪いリンク.*到達不可: 404/);
-});
-
 test('check-links - 到達性の指摘を曖昧な文言と別の節へ出す', async () => {
   const markdown = `
 [こちら](https://example.com/bad)
