@@ -5,8 +5,8 @@ description: >-
   configuration, such as adding a feature, fixing a bug, adding or changing
   tests, or reworking existing code, even when the request names only a small
   task. Lists the guarantees the change must keep before writing code, keeps
-  comments out of the implementation itself, and runs the test review and the
-  comment pass afterwards.
+  comments out of the implementation itself, and runs the test review and, when
+  the change depends on facts the code does not show, the comment pass afterwards.
 ---
 # Implement
 
@@ -27,10 +27,12 @@ description: >-
 実装の完了後、次の工程を順に実行する。
 
 1. テストを追加、変更、削除した場合、または公開契約もしくは既存の意向を変更した場合は、`review-tests` を起動する
-2. コードを変更した場合は、`add-comment` を起動する
+2. コードの変更が、コードからは読み取れない外部の事情（外部仕様、ライブラリやプラットフォームの挙動、性能や処理順序の制約など）に依存する場合、または依存するかを判断できない場合は、`add-comment` を起動する
 3. 日本語文書を作成または更新した場合は、`write-docs` の機械検査と `refine-docs` による推敲を案内する。推敲後に変更がない文書は繰り返さず、軽微な修正とあわせて省略する対象ファイルと理由を明示する
 
-`review-tests` と `add-comment` は、条件に該当する限り、変更が小さい場合でも、指摘やコメントが不要と見込んだ場合でも起動しなければならない。どちらも、実装の経緯を持たない委譲先に要否の判断を委ねる工程である。実装者が要否を判断して省略すると、工程の前提が崩れる。
+`review-tests` は、条件に該当する限り、変更が小さい場合でも、指摘がないと見込んだ場合でも起動しなければならない。テストの弱点の有無を、実装の経緯を持たない委譲先に判断させる工程である。実装者が要否を判断して省略すると、工程の前提が崩れる。
+
+`add-comment` を起動しなかった場合は、その旨と理由を報告する。
 
 ## 報告
 

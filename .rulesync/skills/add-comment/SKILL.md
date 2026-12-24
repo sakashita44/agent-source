@@ -1,8 +1,9 @@
 ---
 name: add-comment
 description: >-
-  Use after finishing an implementation, or when existing code needs comments.
-  Has an agent that did not implement the code decide what the comments should
+  Use after an implementation that depends on facts the code does not show, such
+  as external specifications or platform behavior, or when existing code needs
+  comments. Has an agent that did not implement the code decide what the comments should
   say, then applies the proposals.
 ---
 # Add Comment
