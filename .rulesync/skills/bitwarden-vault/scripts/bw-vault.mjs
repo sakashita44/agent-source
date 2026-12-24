@@ -160,7 +160,7 @@ async function start(client, requestedMinutes) {
 
 async function wait(requestedTimeout) {
     const timeoutMs = waitTimeoutMs(requestedTimeout);
-    const state = liveBrokerState();
+    const state = unlockState();
     if (!state || (state.ready && !(await isRunning()))) {
         throw new BrokerUnavailableError(NOT_RUNNING);
     }

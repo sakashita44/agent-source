@@ -770,12 +770,19 @@ async function handleGenerate({
         return cancelRequest();
     }
 
-    await track((async () => {
+    const saved = await track((async () => {
         const password = (await checkedBw(args)).trim();
         // bw create は Base64 でエンコードされた JSON を入力として受け取る。
         const encoded = Buffer.from(JSON.stringify(buildLoginItem({ name, folderId, username, uris: parsedUris, notes, password }))).toString("base64");
+        if (signal.aborted) {
+            return false;
+        }
         await checkedBw(["create", "item"], { input: encoded });
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`項目 ${name} を作成し、生成した値をパスワードとして保存しました。値は ${clientName(client)} に返していません。`);
     return { approved: true, name };
 }
@@ -805,13 +812,20 @@ async function handleFolderCreate({ name, reason, client }, signal) {
         return cancelRequest();
     }
 
-    await track((async () => {
+    const saved = await track((async () => {
         // 承認を待つ間に別の場所で同名のフォルダが作られた場合に、同名のフォルダを重複して作らないよう、同期してから照合する。
         await checkedBw(["sync"]);
         assertNewFolderName(JSON.parse(await checkedBw(["list", "folders"])), folderName);
         const encoded = Buffer.from(JSON.stringify({ name: folderName })).toString("base64");
+        if (signal.aborted) {
+            return false;
+        }
         await checkedBw(["create", "folder"], { input: encoded });
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`フォルダ ${folderName} を作成しました。`);
     return { approved: true, name: folderName };
 }
@@ -853,7 +867,7 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
     }
 
     const moved = [];
-    await track((async () => {
+    const saved = await track((async () => {
         // 1 件でも別の場所で変更されていれば、どの項目も保存しない。保存の途中で失敗した場合に備え、保存済みの項目を記録する。
         await checkedBw(["sync"]);
         const latest = JSON.parse(await checkedBw(["list", "items"]));
@@ -862,6 +876,9 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
         if (changed.length > 0) {
             say("承認を待つ間に、次の項目が別の場所で変更されたため、どの項目も移動しませんでした。", ...changed.map((name) => `  ${name}`));
             throw new Error(`Items were changed elsewhere while waiting for approval: ${changed.map((name) => JSON.stringify(name)).join(", ")}. Nothing was moved. Run move again.`);
+        }
+        if (signal.aborted) {
+            return false;
         }
         for (const [index, item] of targets.entries()) {
             try {
@@ -873,7 +890,11 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
             }
             moved.push(item.name);
         }
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`${moved.length} 件の項目をフォルダ ${destination} へ移動しました。`);
     return { approved: true, moved, unchanged };
 }

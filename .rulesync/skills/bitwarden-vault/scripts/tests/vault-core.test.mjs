@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -855,7 +855,7 @@ test("空の入力と Ctrl+C は中止、複数行と制御文字は不正な入
     assert.equal(typeSecret("abc\u0003").result.status, "cancelled");
     assert.equal(typeSecret("line1\nline2\n").result.status, "invalid");
     assert.equal(typeSecret("line1\n", "line2").result.status, "invalid");
-    for (const chunks of [["line1\r", "\r"], ["line1\n\n"], ["line1\n", "\u001b[0mline2\n"], ["line1\n", "\u001b[A"], ["line1\u2028line2\r"], ["line1\u2029line2\r"], ["ab", "\u001b[Dcd\r"], ["ab", "\u001b", "[Dcd\r"], ["ab\u001b[D", "cd\r"], ["\nline2\r"], ["\r\nline2\r"], ["line1\r\n\n"], ["line1\r\n\r\n"], ["line1\u0085line2\r"], ["line1\u000bline2\r"], ["line1\u000cline2\r"]]) {
+    for (const chunks of [["line1\r", "\r"], ["line1\n\n"], ["line1\n", "\u001b[0mline2\n"], ["line1\n", "\u001b[A"], ["line1\u2028line2\r"], ["line1\u2029line2\r"], ["ab", "\u001b[Dcd\r"], ["ab", "\u001b", "[Dcd\r"], ["ab\u001b[D", "cd\r"], ["ab", "\u001b[Dcd", "\r"], ["\u001bsecret", "\r"], ["\nline2\r"], ["\r\nline2\r"], ["line1\r\n\n"], ["line1\r\n\r\n"], ["line1\u0085line2\r"], ["line1\u000bline2\r"], ["line1\u000cline2\r"]]) {
         assert.equal(typeSecret(...chunks).result.status, "invalid", JSON.stringify(chunks));
     }
     assert.deepEqual(typeSecret("pass\r", "\n").result, { status: "entered", value: "pass" });
@@ -1005,14 +1005,6 @@ async function withFakeBroker(use) {
     }
 }
 
-async function withFakeBrokerResult(use) {
-    let result;
-    await withFakeBroker(async (broker) => {
-        result = await use(broker);
-    });
-    return result;
-}
-
 test("wait は、仲介プロセスがなければ失敗し、解除済みなら成功する", async () => {
     await withFakeBroker(async ({ cli, publish }) => {
         assert.equal((await cli("wait")).failed, true);
@@ -1024,18 +1016,14 @@ test("wait は、仲介プロセスがなければ失敗し、解除済みなら
     });
 });
 
-test("wait は、待機中の時間切れとウィンドウの閉鎖を、異なるエラーで返す", async () => {
-    const outcome = (last) => withFakeBrokerResult(async ({ cli, publish }) => {
-        publish({ pid: process.pid, ready: false, unlockBy: Date.now() + 60000 });
-        const waiting = cli("wait");
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        publish(last);
-        return waiting;
+test("wait は、仲介プロセスが時間切れで終了した後に実行しても、時間切れを返す", async () => {
+    await withFakeBroker(async ({ cli, publish }) => {
+        const { pid } = spawnSync(process.execPath, ["--version"]);
+        publish({ pid, ready: false, expired: true });
+        const { failed, stderr } = await cli("wait");
+        assert.ok(failed);
+        assert.match(stderr, /idle timeout/);
     });
-    const [expired, closed] = await Promise.all([outcome({ pid: process.pid, ready: false, expired: true }), outcome(null)]);
-    assert.ok(expired.failed && closed.failed);
-    assert.match(expired.stderr, /idle timeout/);
-    assert.match(closed.stderr, /window closed/);
 });
 
 test("create と edit は、繰り返し指定した変更をすべて仲介プロセスへ渡す", async () => {
