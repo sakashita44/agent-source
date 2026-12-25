@@ -46,9 +46,9 @@ GA4 のプロパティ ID は Admin API の `accountSummaries` で、Search Cons
 
 ## 認証情報の扱い
 
-- アクセストークンを取得するコマンド（`gcloud auth application-default print-access-token` など）を直接実行しないこと。アクセストークンは付属スクリプトの内部でのみ処理される
-- ADC ファイル（`application_default_credentials.json`）や OAuth クライアントの JSON ファイルの内容を読み取らないこと
+- アクセストークンを取得するコマンド（`gcloud auth application-default print-access-token` など）を直接実行してはならない。アクセストークンは付属スクリプトの内部でのみ処理される
+- ADC ファイル（`application_default_credentials.json`）や OAuth クライアントの JSON ファイルの内容を読み取ってはならない
 
 ## 書き込み操作
 
-設定の変更、サイトマップの送信や削除などの書き込み操作は、この Skill では実行しないこと。書き込みが必要な場合は、対象の操作と手順を提示し、GA4 または Search Console の画面での実行をユーザーへ依頼する。
+設定の変更、サイトマップの送信や削除などの書き込み操作は、この Skill では実行してはならない。書き込みが必要な場合は、対象の操作と手順を提示し、GA4 または Search Console の画面での実行をユーザーへ依頼する。
