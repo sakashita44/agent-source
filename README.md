@@ -153,7 +153,7 @@ agent-source/
 | --- | --- |
 | `.rulesync/rules/` | 全環境に共通するルールと、特定のエージェントのみに配布するルールを格納する |
 | `.rulesync/skills/` | 配布する Skill を Skill 単位で格納する（一覧は [Skill の一覧](docs/skills.md)を参照のこと）。外部リポジトリから取得した Skill は配下の `.curated/`（Git の管理対象外）に配置される |
-| `.rulesync/subagents/` | ツール制限を伴うサブエージェント定義を格納する |
+| `.rulesync/subagents/` | ツール制限を伴うサブエージェント定義を格納する。再委譲の禁止は、ツール制限を設定できる配布先では定義で設定する |
 | `.rulesync/hooks.jsonc` | エージェントへ配布する hook を定義する |
 | `.rulesync/mcp.jsonc` | 配布する MCP 設定を定義する |
 | `.rulesync/permissions.jsonc` | `agy` に許可する読み取り用のコマンドと Notion MCP ツールを定義する。生成時は `~/.gemini/antigravity-cli/settings.json` の既存設定が保持され、`command(...)` と `mcp(...)` の規則のみがこのファイルの内容で置き換えられる |
