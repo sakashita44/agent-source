@@ -55,7 +55,7 @@
 | --- | --- | --- |
 | `commit` | 変更の単位を確定し、Conventional Commits の形式でコミットする | 自動 |
 | `pr-merge` | CI、レビュー、CHANGELOG を確認して PR をマージし、ブランチを整理する | 自動 |
-| `release` | CHANGELOG の Unreleased をリリースバージョンへ昇格し、タグを作成する。GitHub Release の運用がある場合は、GitHub Release も作成する | 自動 |
+| `release` | CHANGELOG の Unreleased を履歴と照合して整理し、バージョン見出しへ昇格してタグを作成する。GitHub Release の運用がある場合は、GitHub Release も作成する | 自動 |
 
 ### 調査・外部サービス連携
 
