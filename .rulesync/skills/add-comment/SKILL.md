@@ -1,13 +1,14 @@
 ---
 name: add-comment
 description: >-
-  Use after finishing an implementation, or when existing code needs comments or
-  docstrings. Has an agent that did not implement the code decide what the
-  comments and docstrings should say, then applies the proposals.
+  Use after finishing an implementation, or when existing code needs comments,
+  including doc comments that describe an API to its callers. Has an agent that
+  did not implement the code decide what the comments should say, then applies
+  the proposals.
 ---
 # Add Comment
 
-コメントと docstring の内容を、実装を担当していないエージェントに決定させ、返された提案を適用する。
+コメント（ドキュメントコメントを含む）の内容を、実装を担当していないエージェントに決定させ、返された提案を適用する。
 
 コメントの是非は、実装の記憶を持たない立場でしか判定できない。実装した本人や、実装を指示したオーケストレータがこの手順を自身で実行しても、判定の前提が成り立たない。この Skill の本体は委譲であり、記述内容は自身で決定しない。
 
@@ -29,14 +30,14 @@ description: >-
 ## 提案を採らない条件
 
 - 対象範囲外を指している
-- 既存の行を書き換える内容になっている。変更後の振る舞いと食い違う docstring の修正を除く
+- 既存の行を書き換える内容になっている。変更後の振る舞いと食い違うドキュメントコメントの修正を除く
 - 実装方法の言い換えである
-- docstring が、シグネチャの情報の繰り返しにとどまるか、仕様が定めていない実装の都合を契約として記述している
-- docstring 以外のコメントが、コードを読めば分かる内容である
-- docstring 以外のコメントの理由が、コードの内部にある。この場合はコメントではなく、改名、抽出、型付け、再設計として扱う
+- ドキュメントコメントが、名前と宣言から読み取れる情報の繰り返しにとどまるか、仕様が定めていない実装の都合を契約として記述している
+- ドキュメントコメント以外のコメントが、コードを読めば分かる内容である
+- ドキュメントコメント以外のコメントの理由が、コードの内部にある。この場合はコメントではなく、改名、抽出、型付け、再設計として扱う
 
 採らなかった提案は、理由とともに報告する。
 
 ## 報告
 
-委譲した範囲、挿入したコメントと docstring、採らなかった提案とその理由、残ったマーカー、削除が提案された既存コメント、設計で解消すべきと報告された箇所を示す。マーカーが残っている場合は、誰が補うかを明示する。
+委譲した範囲、挿入したコメント、採らなかった提案とその理由、残ったマーカー、削除が提案された既存コメント、設計で解消すべきと報告された箇所を示す。マーカーが残っている場合は、誰が補うかを明示する。
