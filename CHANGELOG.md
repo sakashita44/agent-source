@@ -36,6 +36,7 @@
 - `release`、`pr-merge`: 複数の PR が未リリースのまま積み上がって生じた記載漏れやエントリの分散をリリース前に解消するため、`release` に昇格前の `[Unreleased]` を整理する工程を追加した。履歴と照合してエントリを追記・統合し、時制と文体を統一したうえで、確認を得てから昇格へ進むようにした。あわせて `pr-merge` に、他の PR のエントリとの統合や時制・文体の統一を実行せず、`release` が昇格前に実施する旨を明記した
 - `google-web-analytics`: ADC を `gemini-notebook` と共用する。必要なスコープに `notebook` が加わるため、[認証の準備](.rulesync/skills/google-web-analytics/references/setup.md)に従って Gemini Notebook API の有効化と同意画面へのスコープの追加を済ませ、適用後に各端末で ADC を作り直す必要がある
 - `writing-principles`: 目的、検討内容、根拠の限界を伝える文を書き手の方針や制約の宣言で代用せず、伝える内容そのものを書く規則、実施した作業を成果物の存在ではなく実施内容で書く規則、推敲時の確認項目「伝える内容」を設け、`references/plain-japanese.md` に、方針の宣言を伝えるべき内容に改める例と宣言のまま維持する例を追加する。あわせて、会話中の判断や作業上の指示は文書の読者に必要な場合に限って記載する旨を「読者と内容」に補う
+- `artifact-principles`、`add-comment`、`implement`、サブエージェント定義 `write-comments`、`docs/skills.md`: docstring をコメントと区別し、公開 API の振る舞いを呼び出し側へ伝える記述として定める。コメントの対象を外部の事情に限る規則が docstring にも及び、呼び出し側に必要な説明まで省かれることを防ぐ。あわせて、コメントと docstring を特定の事例に寄せて記述することを禁止する
 
 ### Fixed
 
