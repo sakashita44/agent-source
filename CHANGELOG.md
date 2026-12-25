@@ -18,7 +18,6 @@
   - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
 - `review-tests` とサブエージェント定義 `review-tests`: テストを書いていないエージェントに、テストが成功したまま保証が破れる実装を探させ、指摘の採否を判断して反映し、故障の注入によって検出を確認する
 - `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成と、ソースの処理状態の確認にも対応する
-- `promote-memory`: 実行中のエージェントのメモリにある判断の原則や手順を既存の Skill やルールと照合し、改訂、新設、またはリポジトリ内の `AGENTS.md` や Skill への配置を提案して反映する。Claude Code のメモリについては、承認後にバックアップを取ったうえで記録の整理も実行する
 
 ### Changed
 
