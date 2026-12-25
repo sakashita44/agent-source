@@ -167,4 +167,3 @@ pre-commit hook が失敗した場合は、コミットが作成されていな�
 - ユーザーから明示的な依頼がない限り `--amend` を用いてはならない
 - ユーザーから明示的な依頼がない限り `git push` を実行してはならない
 - lint、formatter、type checker を手動で重複して実行してはならない。リポジトリに設定された pre-commit などの自動化を優先する
-- project-level の Git hook、pre-commit、CI の設定をこの Skill に内包してはならない
