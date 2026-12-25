@@ -18,6 +18,7 @@
   - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
 - `review-tests` とサブエージェント定義 `review-tests`: テストを書いていないエージェントに、テストが成功したまま保証が破れる実装を探させ、指摘の採否を判断して反映し、故障の注入によって検出を確認する
 - `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成と、ソースの処理状態の確認にも対応する
+- `05-memory-claude.md`: `00-global.md` とは別に Claude Code のみに配布するルールを追加し、訂正や好みをメモリへ保存する際に、別の題材でも適用できる判断基準を本文へ記録させる。推測で広げた適用範囲は明記させ、特定のリポジトリ固有の手順や事実は一般化せずそのまま記録させる
 
 ### Changed
 
