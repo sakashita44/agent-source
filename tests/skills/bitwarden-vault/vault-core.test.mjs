@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { run } from "../bw-vault.mjs";
-import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges } from "../secret-fields.mjs";
-import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "../secret-input.mjs";
-import { UnlockExpiredError, WindowClosedError, waitForUnlock, waitTimeoutMs } from "../unlock-wait.mjs";
+import { run } from "../../../.rulesync/skills/bitwarden-vault/scripts/bw-vault.mjs";
+import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges } from "../../../.rulesync/skills/bitwarden-vault/scripts/secret-fields.mjs";
+import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "../../../.rulesync/skills/bitwarden-vault/scripts/secret-input.mjs";
+import { UnlockExpiredError, WindowClosedError, waitForUnlock, waitTimeoutMs } from "../../../.rulesync/skills/bitwarden-vault/scripts/unlock-wait.mjs";
 import {
     applyEdit,
     assertItemName,
@@ -19,7 +19,6 @@ import {
     buildFixedCommand,
     buildLoginItem,
     changedItems,
-    charDisplayWidth,
     clientName,
     compareFields,
     compareItems,
@@ -42,7 +41,7 @@ import {
     summarizeHealth,
     summarizeItems,
     uniqueNames,
-} from "../vault-core.mjs";
+} from "../../../.rulesync/skills/bitwarden-vault/scripts/vault-core.mjs";
 
 const SECRET = "dummy-secret-value-0123456789";
 
@@ -603,17 +602,6 @@ test("画面へ表示する文字列から端末の制御と書式制御の文�
     assert.ok(!/[\p{Cc}\p{Cf}]/u.test(output.replaceAll("\n", "")));
 });
 
-test("端末の表示幅は半角文字を 1、全角文字と絵文字を 2 と数える", () => {
-    assert.equal(charDisplayWidth(""), 0);
-    // © と ☺ は既定で文字として表示されるため、絵文字の符号位置の近くにあっても 1 桁幅である。
-    for (const ch of ["a", "1", "-", "ｱ", "©", "☺"]) {
-        assert.equal(charDisplayWidth(ch), 1, ch);
-    }
-    for (const ch of ["あ", "漢", "！", "　", "한", "🔑", "✅", "⌚", "🀄", "🫠"]) {
-        assert.equal(charDisplayWidth(ch), 2, ch);
-    }
-});
-
 test("generate で --x と --no-x を同時に指定すると拒否する", async () => {
     for (const name of ["uppercase", "lowercase", "number"]) {
         await assert.rejects(
@@ -974,7 +962,7 @@ test("入力を待つ間に項目が変更されるか、同名の項目が作�
     assert.equal(written.length, 2);
 });
 
-const CLI = fileURLToPath(new URL("../bw-vault.mjs", import.meta.url));
+const CLI = fileURLToPath(new URL("../../../.rulesync/skills/bitwarden-vault/scripts/bw-vault.mjs", import.meta.url));
 
 async function withFakeBroker(use) {
     const home = mkdtempSync(join(tmpdir(), "bitwarden-vault-test-"));

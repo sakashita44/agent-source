@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertAllowedUrl, createRequest } from "../google-api.mjs";
+import { assertAllowedUrl, createRequest } from "../../../.rulesync/skills/google-web-analytics/scripts/google-api.mjs";
 
 const REPORT_URL = "https://analyticsdata.googleapis.com/v1beta/properties/123:runReport";
 const UPLOAD_URL = "https://notebook.googleapis.com/upload/v1/notebooks/abc/sources:upload";
