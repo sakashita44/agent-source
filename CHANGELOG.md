@@ -6,52 +6,48 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
 ### Added
 
+- `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する Skill を追加した
+- `review-tests`: テストを書いていないエージェントにテストの審査を委譲し、指摘の採否の判断と反映までを進める Skill とサブエージェント定義を追加した
+- `verification-principles`: テスト設計の原則を追加した。検証手段の振り分け、テストで守る境界、期待値の出所、テストを追加または削除する基準、非決定的な失敗の検証方法を定める
+- `implement`: 着手時に守る保証と変える意向を列挙する工程と、完了時に `review-tests` を起動し、テストで検証した範囲を報告する工程を追加した
 - `bitwarden-vault`
-  - 秘密値の一致の照合。`compare` で、複数の項目のパスワード、TOTP、カード番号、メモ、カスタムフィールドの値が一致するかを、値を返さずに照合する。重複項目の整理などで、秘密値を見ずに一致を判断できるようにする
-  - カードとパスキーの情報の取得。`list --with card,passkeys` で、カードのブランド、名義人、有効期限、下 4 桁と、パスキーの登録先とユーザー名を返す。カード番号の全桁、セキュリティコード、パスキーの秘密鍵は返さない
-  - 生成する値の条件の指定。`generate` で文字種を個別に有効・無効にできるほか、利用者が手動で入力する秘密値にはパスフレーズを生成できる。項目名の種別に `SymmetricKey` を加える
-  - 拒否の理由の受け渡し。利用者が承認を拒否するときに入力した理由を `reason` で返し、エージェントが理由に沿って要求を見直せるようにする
-  - ロック解除の待機。`wait` で仲介プロセスのロック解除を待機し、完了の通知を受け取れない場合は `--timeout` で待機時間を区切れるようにする。また、待機中にロックが解除されずにウィンドウが閉じた場合と、無操作の時間切れで仲介プロセスが終了した場合を区別するエラーを返す
-  - 項目の作成と秘密値の直接入力。`create` で値を生成せずにログイン項目を作成できるほか、`create` と `edit` の `--prompt` で、パスワード、TOTP、隠しフィールドの値を利用者が仲介プロセスのウィンドウから直接入力できる。利用者が入力を中止した場合は `inputCancelled` が返される
-  - カスタムフィールドの編集と値の消去。`edit` と `create` の `--set-fields` でカスタムフィールドを追加・更新し、`edit` の `--remove-field` で削除できるほか、`--clear` でパスワード、TOTP、テキストおよび隠しフィールドの値を消去できる。`list --with fields` は値の有無（`hasValue`）とリンクの参照先（`linkedTo`）を返す
-  - 項目の登録基準の追加。`SKILL.md` に「項目の登録基準」の節を新設し、URI を登録する対象と登録しない対象、メモに記載する内容と記載しない内容、フォルダの選定方法、および外部サービスが発行する値の登録手順を定める
-- `verification-principles`、`implement`、`00-global.md`、`docs/skills.md`
-  - テスト設計の原則と陥りやすい形の是正（`verification-principles`）。実装を参照する前に仕様から契約を列挙し、仕様が定めていない期待値は実装の現状で補わず設計判断として扱う。未確定の期待値が残る疑いがある公開契約では、実装を渡さずに仕様と公開インターフェースのみを委譲先へ渡して契約と未確定箇所を列挙させる。自動テストと利用者による評価の分担、一時的な検証と継続的な CI の区別、テスト設計で陥りやすい形と是正、非決定的な失敗を発生機序と決定的再現で検証する手順、成功やカバレッジと十分性の区別を定める
-  - テスト設計時の参照導線（`verification-principles`、`implement`、`00-global.md`、`docs/skills.md`）。テスト設計の段階でも `verification-principles` が読み込まれるよう、`description`、`00-global.md` の適用条件、`implement` からの参照、`docs/skills.md` の用途を更新する
-- `review-tests` とサブエージェント定義 `review-tests`: テストを書いていないエージェントに、テストが成功したまま保証が破れる実装を探させ、指摘の採否を判断して反映し、故障の注入によって検出を確認する
-- `gemini-notebook`: ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成と、ソースの処理状態の確認にも対応する
-- `05-memory-claude.md`: `00-global.md` とは別に Claude Code のみに配布するルールを追加し、訂正や好みをメモリへ保存する際に、別の題材でも適用できる判断基準を本文へ記録させる。推測で広げた適用範囲は明記させ、特定のリポジトリ固有の手順や事実は一般化せずそのまま記録させる
+  - 秘密値を返さずに、複数の項目の値が一致するかを照合する `compare` を追加した
+  - ログイン項目を作成する `create` と、利用者が秘密値をウィンドウから直接入力する `--prompt` を追加した
+  - `edit` でカスタムフィールドの追加、更新、削除と、値の消去ができるようにした
+  - `list` でカードとパスキーの情報、カスタムフィールドの値の有無を取得できるようにした
+  - `generate` で文字種の指定とパスフレーズの生成ができるようにした
+  - ロック解除を待機する `wait` を追加した
+  - 利用者が承認を拒否した理由を、エージェントへ返すようにした
+  - URI、メモ、フォルダなどの登録基準を `SKILL.md` に追加した
+- `05-memory-claude.md`: Claude Code がメモリへ保存する際に、別の題材でも使える判断基準を記録させるルールを追加した
 
 ### Changed
 
-- `commit`: 未解決の競合ファイルが残っている場合のコミット禁止、マージ・チェリーピック・リバート進行中の安全な完了手順、ステージング時の機密情報混入チェック、および `git add -- <file>...` のパス区切りを追加する
-- `natural-japanese`、`refine-docs`: 外部リポジトリ `coji/natural-japanese` の取得元を `840bd40`（v2.0.0）へ更新する。あわせて `refine-docs` に記載した `natural-japanese` との文体規則差異一覧を v2.0.0 の内容へ合わせる
-- ユーザー向け文書と `AGENTS.md`（`README.md`、`docs/skills.md`、`docs/maintenance.md`、`docs/skill-audit.md`、`AGENTS.md`）
-  - 保守手順の分離と構成の再編（`README.md`、`docs/maintenance.md`、`AGENTS.md`）。`README.md` の保守手順（Rulesync の更新、外部リポジトリの Skill の更新、生成元から外した生成物の削除と棚卸し）を `docs/maintenance.md` へ切り出し、`README.md` を導入、適用、構成概要、保守への導線に整理する。個人環境固有の前提（`mise`、`Truth DB`）を `README.md` から除き、PowerShell、hook の Node.js 要件、`permissions.jsonc` の Notion MCP 許可ルールなど、実態と食い違っていた記述を訂正する
-  - Skill 一覧と点検手順の見直し（`docs/skills.md`、`docs/skill-audit.md`）。起動方法の区分を「自動 / 手動」へ改め、カテゴリを「判断の原則」と「作業別の Skill」へ再編し、`bitwarden-vault` の要約を簡潔にする。点検手順に外部リポジトリから取得する Skill の判断区分、利用者とエージェントの役割の境界、例外時の対応を補う
-- 配布物とリポジトリ内文書の用語統一（`.rulesync/`、`README.md`、`docs/`、`AGENTS.md`）。version の訳語「版」を「バージョン」に、Bitwarden の「金庫」を公式表記の「保管庫」（`broker.mjs` の表示文言を含む）に、`notion-workspace` の DB 呼称「Truth」を「運用規則 DB」に統一する
-- `writing-principles`、`artifact-principles`、`write-docs`、`refine-docs`、`verify-docs`、`subagent`、`AGENTS.md`: 規範表現の規則を、固定語尾（特に禁止の「〜しないこと」）の強制から、役割と強度（事実記述、通常手順、義務・指示、絶対禁止、原則回避・非推奨、推奨、許容）に応じて自然な日本語で書き分ける方針へ改める。あわせて、Issue の方針メモや検討記録を成果物の種別に合った文体へ変換する指針を追加する。`write-docs` の内容種別に「AI エージェント向け指示文書」を新設して `setup-project`・`subagent` との責務境界を定め、`subagent` の委譲プロンプトの記述にも規範表現の原則を適用する。また、`artifact-principles` に兄弟要素との対称性を確かめて上位原則の念押し再掲を防ぐ規則を加え、`write-docs` の完了確認・レビュー例、`refine-docs` の委譲依頼（文書種別・想定読者の明示、曖昧な規範表現の扱い、重複・念押し再掲の報告）、`verify-docs` の観点、`AGENTS.md` の記述方針を整合させる
-- `implement`、`commit`、`pr-merge`、`write-docs`、`refine-docs`: 日本語文書の推敲と機械検査を、実装・コミット・PR マージの作業フローから案内・確認できるようにする。未実施または推敲後に変更がある文書は該当 Skill を案内し、推敲後に変更がない場合や軽微な修正で省略するときは対象ファイルと理由を明示する。PR マージ前には CI 成功だけで推敲完了と扱わず、推敲で差分が生じた場合は検査と再レビューを完了してからマージする。`refine-docs` の既定対象に未コミットの変更も含める
-- `subagent`: `agy` のモデル選択規則を Gemini 4 のモデル群へ合わせる。委譲前の確認を `agy models` に一本化して `/usage` の事前確認を除き、通常の委譲では最新世代の `Hydrogen` クラスの `high`、重要な設計相談・実装提案・アーキテクチャ評価では最新世代の `Neon` クラスの `xhigh` を既定とする。`Claude`・`GPT` と Orchestrator 系を対象外とし、推論強度の項目を `--model` と `--effort` の指定方法へ整理する
-- `engineering-principles`、`implement`: Issue の完了条件の記載そのものを実装方針の論拠にさせず、完了条件を設定した意図（解消したい事象、守りたいもの）を論拠とさせる（`engineering-principles` の「問題の設定」）。完了条件が意図に合わない疑いがあれば、完了条件そのものを依頼者に確認させる。`implement` からはこの規則を参照する
-- `plan`: 各スライスの Issue に、守る保証と変更が影響する既存の意向を記載させる。守る保証は変更が影響するものに限り、破れたときに誰が何を失うかを添えさせる
-- `release`: 開始前に、前回のリリース以降に外部への約束に変わった意向を棚卸しさせ、テストを自動で実行する経路の有無を確認させる。どちらも昇格を止める条件にはせず、結果をユーザーへ伝えさせる
-- `release`、`pr-merge`: 複数の PR が未リリースのまま積み上がって生じた記載漏れやエントリの分散をリリース前に解消するため、`release` に昇格前の `[Unreleased]` を整理する工程を追加した。履歴と照合してエントリを追記・統合し、時制と文体を統一したうえで、確認を得てから昇格へ進むようにした。あわせて `pr-merge` に、他の PR のエントリとの統合や時制・文体の統一を実行せず、`release` が昇格前に実施する旨を明記した
-- `google-web-analytics`: ADC を `gemini-notebook` と共用する。必要なスコープに `notebook` が加わるため、[認証の準備](.rulesync/skills/google-web-analytics/references/setup.md)に従って Gemini Notebook API の有効化と同意画面へのスコープの追加を済ませ、適用後に各端末で ADC を作り直す必要がある
-- `00-global.md`: Git などで復元手段が確保されている変更では、既定で二重のバックアップを取らせず、利用できる復元手段を示してバックアップを取らずに進めてよいかをユーザーへ確認させる。ユーザーが必要と判断した場合は二重であってもバックアップを取らせる
-- `bitwarden-vault`、`deep-research`、`google-web-analytics`、`pr-merge`、`verify-docs`: 付属スクリプトのテストを `.rulesync/` の外（`tests/skills/<Skill 名>/`）へ移動し、配布対象から外す。適用済みの環境では Skill の生成先 4 箇所に `<Skill 名>/scripts/tests/` が残るため、[保守手順の「生成元から外した生成物の削除」](docs/maintenance.md#生成元から外した生成物の削除)に従って手作業で削除する必要がある
-- `verification-principles`、`review-tests`（Skill とサブエージェント定義）、`docs/skills.md`: テストを増やす判断と減らす判断を同じ基準で行えるようにする
-  - `verification-principles`: テストできることとテストすべきことを区別し、対象がテストで守るべき境界に当たるかを先に判断させる。テストを追加する前に、保証を成立させている箇所と、同じ故障を検出する既存のテストを確認させる。入力は区分ごとの代表と境界から選択させ、新たに検出できる故障と損失を保守の費用と比較させる。重複するテストを統合または削除する際の確認方法を定める
-  - `review-tests`: 審査の観点に「境界の内側の検証」「保証の重複」「費用に見合わないテスト」を加え、費用に見合わないテストの追加を求める指摘は採用しなくてよいとする。検証しないと決めた保証を理由とともに審査役へ渡させ、欠落として繰り返し指摘されることを防ぐ。残すテストが同じ故障を検出することを故障の注入で確認できた既存のテストは、事前の確認なしに統合または削除させ、完了時に件数と残したテストとの対応を報告させる
-- `review-tests`: 小さな変更の際に、修正と関係のない審査とテストの追加が繰り返されることを防ぐ。再審査の対象を、反映によって実装、期待値の根拠、準備処理の仕組み、または検証処理の仕組みを変えた場合と、初回の審査対象に含まれていなかった保証のテストを追加した場合に限る。変更が影響しない保証のテスト不足については、その場でテストを追加させず、報告させる
-- `writing-principles`: 目的、検討内容、根拠の限界を伝える文を書き手の方針や制約の宣言で代用せず、伝える内容そのものを書く規則、実施した作業を成果物の存在ではなく実施内容で書く規則、推敲時の確認項目「伝える内容」を設け、`references/plain-japanese.md` に、方針の宣言を伝えるべき内容に改める例と宣言のまま維持する例を追加する。あわせて、会話中の判断や作業上の指示は文書の読者に必要な場合に限って記載する旨を「読者と内容」に補う
-- `artifact-principles`、`add-comment`、サブエージェント定義 `write-comments`: コメントに書く内容に、コードの外部にある事情に加えて公開 API の振る舞いを含める。変更前は内容を外部の事情に限っていたため、docstring や JSDoc などに書くべき、利用に必要な説明まで省かれていた。この省略を防ぎ、あわせてコメントを特定の事例に寄せて記述することを禁止する
+- `google-web-analytics`: ADC を `gemini-notebook` と共用するようにした。必要なスコープが増えたため、適用後に[認証の準備](.rulesync/skills/google-web-analytics/references/setup.md)に従って設定を更新し、各端末で ADC を作り直す必要がある。作り直すまで、付属スクリプトは実行を拒否する
+- 付属スクリプトのテストを `tests/skills/` へ移動し、配布対象から外した。適用済みの環境に残る `<Skill 名>/scripts/tests/` は、[保守手順](docs/maintenance.md#生成元から外した生成物の削除)に従って手作業で削除する必要がある
+- `00-global.md`: 復元手段がある変更では、二重のバックアップを既定で取らせず、取らずに進めてよいかをユーザーへ確認させるようにした
+- `subagent`: `agy` のモデル選択規則を Gemini 4 のモデル群へ合わせた。既定のモデルは、通常の委譲では `Hydrogen` の `high`、重要な設計相談などでは `Neon` の `xhigh` とする
+- `writing-principles`: 規範表現の語尾を固定せず、強度に応じて書き分けるように改めた。あわせて、伝える内容を書き手の方針の宣言で代用しない規則を追加した
+- `write-docs`: 内容種別「AI エージェント向け指示文書」を追加した
+- `artifact-principles`: 上位の原則を念押しで再掲することを防ぐ規則を追加した
+- `artifact-principles`、`add-comment`、`write-comments`: コメントに書く内容に、公開 API の振る舞いを含めた。変更前は、利用に必要な説明まで省かれていた
+- `implement`、`commit`、`pr-merge`、`write-docs`、`refine-docs`: 日本語文書の推敲と機械検査の実施を、実装、コミット、マージの各段階で確認するようにした
+- `engineering-principles`: 実装方針の論拠を、Issue の完了条件の記載ではなく、その条件を設定した意図とするように改めた
+- `plan`: 各スライスの Issue に、守る保証と、変更が影響する既存の意向を記載させるようにした
+- `release`: 昇格前に `[Unreleased]` を履歴と照合して整理する工程と、外部への約束とテストの自動実行の経路を確認する工程を追加した
+- `commit`: 競合が残る状態でのコミットの禁止、マージなどの進行中の扱い、機密情報の混入の確認を追加した
+- `natural-japanese`: 取得元を v2.0.0 へ更新した
+- `README.md`、`docs/`: 保守手順を `docs/maintenance.md` へ分離し、Skill 一覧と点検手順の構成を見直した
+- 配布物と文書の用語を統一した。「版」を「バージョン」、Bitwarden の「金庫」を「保管庫」、Notion の DB の呼称「Truth」を「運用規則 DB」に改めた
 
 ### Fixed
 
-- `implement`、`00-global.md`: 機能の追加、不具合の修正、テストの追加などの依頼で `implement` が起動されず、着手時のテストの検討と `add-comment` が実行されない問題を修正する。`00-global.md` の「Skill の利用」で、コード、テスト、設定を変更する作業に `implement` を必ず適用させ、description に依頼の形での契機を列挙する。あわせて、完了時に `review-tests` と `add-comment` を実装者の判断で省略させず、着手時に列挙した保証とテストで検証した範囲を報告させる
+- `implement`: 機能の追加や不具合の修正などの依頼で起動されず、`add-comment` も実行されない問題を修正した
+- `bitwarden-vault`: 承認後、保存の直前に取り消した要求が保存される問題を修正した
 
 ## [1.3.0] - 2026-11-15
 
@@ -188,7 +184,8 @@
 - 第三者 Skill の宣言的な取得。`rulesync.jsonc` の `sources` で取得元を宣言し、`rulesync.lock` で commit SHA と整合性ハッシュを固定する。本体はこのリポジトリで管理しない
 - 隔離したホームディレクトリへ生成して非破壊性を確認する検証手順（`scripts/verify.ps1`）と、実際のホームディレクトリへ適用する手順（`scripts/apply.ps1`）
 
-[Unreleased]: https://github.com/sakashita44/agent-source/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/sakashita44/agent-source/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/sakashita44/agent-source/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/sakashita44/agent-source/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/sakashita44/agent-source/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sakashita44/agent-source/compare/v1.0.0...v1.1.0
