@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { checkLinks } from '../check-links.mjs';
+import { checkLinks } from '../../../.rulesync/skills/verify-docs/scripts/check-links.mjs';
 
 test('check-links - Ambiguous links are detected', async () => {
   const markdown = `
@@ -47,21 +47,22 @@ test('check-links - Non-ambiguous forms are ignored', async () => {
   assert.doesNotMatch(result, /\[要見直し\]/);
 });
 
-test('check-links - Reachability check via mock fetch', async () => {
+test('check-links - コードフェンスの終了後は検出を再開する', async () => {
   const markdown = `
-[良いリンク](https://example.com/good)
-[悪いリンク](https://example.com/bad)
+\`\`\`markdown
+[here](fenced.md)
+\`\`\`
+[こちら](after-fence.md)
+~~~markdown
+[here](fenced.md)
+~~~
+[ここ](after-tilde.md)
 `;
-  const mockFetch = async (url, options) => {
-    if (url === 'https://example.com/bad') {
-      return { ok: false, status: 404 };
-    }
-    return { ok: true, status: 200 };
-  };
 
-  const result = (await checkLinks(markdown, mockFetch)).join('\n');
-  assert.doesNotMatch(result, /良いリンク/);
-  assert.match(result, /悪いリンク.*到達不可: 404/);
+  const result = (await checkLinks(markdown, async () => {})).join('\n');
+  assert.doesNotMatch(result, /fenced\.md/);
+  assert.match(result, /\[要見直し\] L5 「こちら」 -> after-fence\.md/);
+  assert.match(result, /\[要見直し\] L9 「ここ」 -> after-tilde\.md/);
 });
 
 test('check-links - 到達性の指摘を曖昧な文言と別の節へ出す', async () => {
@@ -89,6 +90,36 @@ test('check-links - 全件が通信エラーならスキップとして報告す
   const result = (await checkLinks(markdown, mockFetch, { checkReachability: true })).join('\n');
   assert.match(result, /スキップ: ネットワークへ到達できない（対象 2 件）/);
   assert.doesNotMatch(result, /到達不可/);
+});
+
+test('check-links - 一部だけが通信エラーなら該当するリンクを確認不可として報告する', async () => {
+  const markdown = `
+[設定の手引き](https://example.com/a)
+[運用の手引き](https://example.com/b)
+`;
+  const mockFetch = async (url) => {
+    if (url === 'https://example.com/b') throw new Error('socket hang up');
+    return { ok: true, status: 200 };
+  };
+
+  const result = (await checkLinks(markdown, mockFetch, { checkReachability: true })).join('\n');
+  assert.match(result, /\[確認不可\] L3 「運用の手引き」/);
+  assert.doesNotMatch(result, /スキップ|設定の手引き/);
+});
+
+test('check-links - HEADを拒否するサイトをGETで確かめ直す', async () => {
+  const markdown = `
+[設定の手引き](https://example.com/a)
+[運用の手引き](https://example.com/b)
+`;
+  const mockFetch = async (url, { method }) => {
+    if (method !== 'GET') return { ok: false, status: 405 };
+    return url === 'https://example.com/a' ? { ok: true, status: 200 } : { ok: false, status: 404 };
+  };
+
+  const result = (await checkLinks(markdown, mockFetch, { checkReachability: true })).join('\n');
+  assert.doesNotMatch(result, /設定の手引き/);
+  assert.match(result, /「運用の手引き」.*到達不可: 404/);
 });
 
 test('check-links - 到達性を求めない場合は節自体を出さない', async () => {
