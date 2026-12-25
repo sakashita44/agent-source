@@ -12,6 +12,16 @@ const ITEM_TYPES = { 1: "login", 2: "note", 3: "card", 4: "identity", 5: "sshKey
 // Bitwarden のカスタムフィールドの種別（FieldType）と、URI の自動入力の判定方法（UriMatchType）を表す数値。null はアプリの既定の判定方法に従うことを示す。
 const FIELD_TYPES = { 0: "text", 1: "hidden", 2: "boolean", 3: "linked" };
 const URI_MATCHES = { default: null, domain: 0, host: 1, startsWith: 2, exact: 3, regex: 4, never: 5 };
+// Bitwarden のリンクフィールドが参照する項目種別（CipherType）と、各項目で参照できるプロパティ（LinkedIdType）を表す数値。
+export const LINK_TARGETS = {
+    1: { username: 100, password: 101 },
+    3: { cardholderName: 300, expMonth: 301, expYear: 302, code: 303, brand: 304, number: 305 },
+    4: {
+        title: 400, middleName: 401, address1: 402, address2: 403, address3: 404, city: 405, state: 406, postalCode: 407,
+        country: 408, company: 409, email: 410, phone: 411, ssn: 412, username: 413, passportNumber: 414, licenseNumber: 415,
+        firstName: 416, lastName: 417, fullName: 418,
+    },
+};
 const LIST_DETAILS = ["uris", "username", "dates", "fields", "flags", "sshKey", "card", "passkeys"];
 const COMPARE_FIELDS = ["password", "totp", "card.number", "notes"];
 // bw report password-health の出力のうち、エージェントに返す項目。CLI のバージョンによって出力に情報が増えても返さないよう、許可した項目に限る。
@@ -60,6 +70,11 @@ function fieldTypeName(type) {
     return FIELD_TYPES[type] ?? `unknown(${type})`;
 }
 
+export function linkTargetName(itemType, linkedId) {
+    const targets = LINK_TARGETS[itemType] ?? {};
+    return Object.keys(targets).find((name) => targets[name] === linkedId) ?? `unknown(${linkedId})`;
+}
+
 function matchName(match) {
     const name = Object.keys(URI_MATCHES).find((key) => URI_MATCHES[key] === (match ?? null));
     return name ?? `unknown(${match})`;
@@ -87,6 +102,13 @@ function discoverableFlag(value) {
     return null;
 }
 
+function fieldSummary(item, field) {
+    const type = fieldTypeName(field.type);
+    return type === "linked"
+        ? { name: field.name, type, linkedTo: linkTargetName(item.type, field.linkedId) }
+        : { name: field.name, type, hasValue: nonEmpty(field.value) };
+}
+
 const DETAIL_BUILDERS = {
     uris: (item) => ({ uris: (item.login?.uris ?? []).map((uri) => ({ uri: uri.uri, match: matchName(uri.match) })) }),
     username: (item) => ({ username: item.login?.username ?? null }),
@@ -95,7 +117,7 @@ const DETAIL_BUILDERS = {
         revised: item.revisionDate ?? null,
         passwordRevised: item.login?.passwordRevisionDate ?? null,
     }),
-    fields: (item) => ({ fields: (item.fields ?? []).map((field) => ({ name: field.name, type: fieldTypeName(field.type) })) }),
+    fields: (item) => ({ fields: (item.fields ?? []).map((field) => fieldSummary(item, field)) }),
     flags: (item) => ({
         hasNotes: nonEmpty(item.notes),
         hasTotp: nonEmpty(item.login?.totp),
@@ -191,7 +213,7 @@ export function applyEdit(item, { name, notes, appendNotes, uris, username, fold
         throw new Error("Give either --notes or --append-notes, not both.");
     }
     if ([name, notes, appendNotes, uris, username, folderId].every((change) => change === undefined)) {
-        throw new Error("Give at least one of --rename, --notes, --append-notes, --uris, --username, --folder, or --no-folder.");
+        throw new Error("Give at least one of --rename, --notes, --append-notes, --uris, --username, --folder, --no-folder, --set-fields, --remove-field, --prompt, or --clear.");
     }
     if (uris !== undefined && item.type !== 1) {
         throw new Error(`Item ${JSON.stringify(item.name)} is not a login item, so it has no URIs.`);

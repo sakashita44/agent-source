@@ -47,11 +47,14 @@ import {
     uniqueNames,
     usernameValue,
 } from "./vault-core.mjs";
+import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges, targetLabel } from "./secret-fields.mjs";
+import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "./secret-input.mjs";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_UNLOCK_ATTEMPTS = 3;
 const TYPE_AHEAD_WINDOW_MS = 300;
+const PASTE_SETTLE_MS = 150;
 const CLOSE_DELAY_MS = 3000;
 const IMMEDIATE_ROUTES = new Set(["/status", "/stop"]);
 const CANCELLED_MESSAGE = "リクエストが取り消されたか、終了の処理が始まったため、実行しませんでした。";
@@ -129,7 +132,7 @@ function readLine(prompt, signal) {
             return;
         }
         process.stdout.write(prompt);
-        const shownAt = Date.now();
+        const isTypeAhead = createTypeAheadFilter({ windowMs: TYPE_AHEAD_WINDOW_MS, quietMs: PASTE_SETTLE_MS });
         let value = "";
         const finish = (answer) => {
             stdin.off("data", onData);
@@ -142,7 +145,7 @@ function readLine(prompt, signal) {
         // コンソールの入力バッファに残った先行入力は、表示の直後に届く。直後の入力を無視し、利用者が表示を見る前の承認を防ぐ。
         const onData = (chunk) => {
             // 矢印キーなどの操作は、端末から ESC で始まるシーケンスとして届くため、入力に含めない。
-            if (Date.now() - shownAt < TYPE_AHEAD_WINDOW_MS || chunk.startsWith("\u001b")) {
+            if (isTypeAhead() || chunk.startsWith("\u001b")) {
                 return;
             }
             for (const char of chunk) {
@@ -175,6 +178,76 @@ function readLine(prompt, signal) {
         signal?.addEventListener("abort", onAbort, { once: true });
         stdin.resume();
     });
+}
+
+function readMasked(prompt, signal) {
+    return new Promise((resolve) => {
+        const stdin = process.stdin;
+        if (signal.aborted) {
+            resolve({ status: "aborted" });
+            return;
+        }
+        process.stdout.write(displaySafe(prompt));
+        const isTypeAhead = createTypeAheadFilter({ windowMs: TYPE_AHEAD_WINDOW_MS, quietMs: PASTE_SETTLE_MS });
+        const buffer = createSecretBuffer();
+        let settleTimer = null;
+        const finish = (result) => {
+            clearTimeout(settleTimer);
+            stdin.off("data", onData);
+            signal.removeEventListener("abort", onAbort);
+            stdin.setRawMode(false);
+            stdin.pause();
+            process.stdout.write("\n");
+            resolve(result);
+        };
+        const onData = (chunk) => {
+            // コンソールの入力バッファに残った先行入力は、表示の直後に届く。直後の入力を無視し、利用者が表示を見る前の誤入力を防ぐ。
+            if (isTypeAhead()) {
+                return;
+            }
+            process.stdout.write(buffer.feed(chunk));
+            if (buffer.cancelled) {
+                finish(buffer.result());
+            } else if (buffer.submitted) {
+                // 複数行の貼り付けは複数の data イベントに分かれて届くことがあるため、改行の直後で確定せず、後続の入力がないことを確かめる。
+                clearTimeout(settleTimer);
+                settleTimer = setTimeout(() => finish(buffer.result()), PASTE_SETTLE_MS);
+            }
+        };
+        const onAbort = () => finish({ status: "aborted" });
+        stdin.setRawMode(true);
+        stdin.setEncoding("utf8");
+        stdin.on("data", onData);
+        signal.addEventListener("abort", onAbort, { once: true });
+        stdin.resume();
+    });
+}
+
+const INVALID_INPUT_MESSAGES = {
+    multiline: "複数行の値は登録できません。もう一度入力してください。",
+    control: "制御文字などの表示できない文字が含まれています。もう一度入力してください。",
+};
+
+async function readSecretInput(target, signal) {
+    const label = targetLabel(target);
+    say("", `${label} に保存する値を入力してください。何も入力せずに Enter を押すか、Ctrl+C を押すと、何も保存せずに中止します。`);
+    while (true) {
+        const result = await readMasked(`${label}: `, signal);
+        if (result.status === "aborted") {
+            say(CANCELLED_MESSAGE);
+            return result;
+        }
+        resetIdleTimer();
+        if (result.status === "entered") {
+            say(`${Array.from(result.value).length} 文字の値を受け取りました。`);
+            return result;
+        }
+        if (result.status === "cancelled") {
+            say("入力を中止したため、何も保存しませんでした。");
+            return result;
+        }
+        say(INVALID_INPUT_MESSAGES[result.problem]);
+    }
 }
 
 function bwEnv(extra = {}) {
@@ -324,7 +397,7 @@ const DETAIL_LABELS = {
     uris: "URI と判定方法",
     username: "ユーザー名",
     dates: "作成・更新日時",
-    fields: "カスタムフィールドの名前と種別",
+    fields: "カスタムフィールドの名前・種別・値の有無",
     flags: "メモと TOTP の有無などの設定",
     sshKey: "SSH キーの公開鍵とフィンガープリント",
     card: "カードのブランド・名義人・有効期限・下 4 桁",
@@ -430,10 +503,28 @@ function notesLines(notes) {
     return typeof notes === "string" && notes.length > 0 ? notes.replace(/\r\n/g, "\n").split("\n") : ["(なし)"];
 }
 
-async function handleEdit({ item: itemName, rename, notes, appendNotes, uris, username, folder, noFolder, reason, client }, signal) {
+function sayInputNotice(prompts, requester) {
+    if (prompts.length > 0) {
+        say("", `承認すると、続けて ${prompts.map(targetLabel).join("、")} の値の入力を求めます。入力した値は ${requester} に渡しません。`);
+    }
+}
+
+async function trackSave(work) {
+    const saved = await track(work);
+    if (!saved) {
+        cancelRequest();
+    }
+    return saved;
+}
+
+async function handleEdit({
+    item: itemName, rename, notes, appendNotes, uris, username, folder, noFolder,
+    setFields, removeFields, prompts, clears, reason, client,
+}, signal) {
     const requester = clientName(client);
     const explanation = assertReason(reason);
     const parsedUris = uris === undefined ? undefined : parseUris(uris);
+    const secretChanges = parseSecretChanges({ setFields, removeFields, prompts, clears });
     const { items, folders } = await loadVault();
     if (signal.aborted) {
         return cancelRequest();
@@ -441,7 +532,7 @@ async function handleEdit({ item: itemName, rename, notes, appendNotes, uris, us
     const item = findItemByName(items, itemName);
     const folderId = folderChange(folders, { folder, noFolder: noFolder === true });
     const changes = { name: rename, notes, appendNotes, uris: parsedUris, username, folderId };
-    const preview = applyEdit(item, changes);
+    const preview = editItem(item, changes, secretChanges);
     if (rename !== undefined && items.some((other) => !other.deletedDate && other.id !== item.id && other.name === preview.name)) {
         throw new Error(`An item named ${JSON.stringify(preview.name)} already exists.`);
     }
@@ -468,27 +559,93 @@ async function handleEdit({ item: itemName, rename, notes, appendNotes, uris, us
         sayBlock("フォルダ (変更前)", [folderLabel(folders, item.folderId)]);
         sayBlock("フォルダ (変更後)", [folderLabel(folders, folderId)]);
     }
-    const { approved, cancelled, reason: rejectionReason } = await confirm(`項目 ${item.name} をこの内容で変更しますか？`, signal);
-    if (!approved) {
-        return { approved: false, cancelled, reason: rejectionReason };
+    for (const { label, before, after } of describeSecretChanges(item, secretChanges)) {
+        sayBlock(`${label} (変更前)`, [before]);
+        sayBlock(`${label} (変更後)`, [after]);
     }
+    sayInputNotice(secretChanges.prompts, requester);
+    const result = await approveAndSave({
+        approve: () => confirm(`項目 ${item.name} をこの内容で変更しますか？`, signal),
+        prompts: secretChanges.prompts,
+        readSecret: (target) => readSecretInput(target, signal),
+        signal,
+        // bw edit item は項目全体を置き換える。承認を待つ間に別の端末で加えられた変更を上書きしないよう、同期してから更新日時を照合する。
+        save: (inputs) => trackSave(saveIfUnchanged({
+            item,
+            signal,
+            load: async () => {
+                await checkedBw(["sync"]);
+                return JSON.parse(await checkedBw(["get", "item", item.id]));
+            },
+            build: (current) => editItem(current, changes, secretChanges, inputs),
+            write: (edited) => checkedBw(["edit", "item", item.id], { input: encodeItem(edited) }),
+            onConflict: () => say("承認を待つ間に、この項目が別の場所で変更されたため、保存しませんでした。"),
+        })),
+    });
+    if (!result.approved) {
+        return result;
+    }
+    say(`項目 ${item.name} を変更しました。`);
+    return { approved: true, name: preview.name };
+}
+
+// bw create と bw edit は、Base64 でエンコードされた JSON を入力として受け取る。
+function encodeItem(item) {
+    return Buffer.from(JSON.stringify(item)).toString("base64");
+}
+
+async function handleCreate({ name, folder, username, uris, notes, setFields, prompts, reason, client }, signal) {
+    const requester = clientName(client);
+    const explanation = assertReason(reason);
+    assertItemName(name);
+    const parsedUris = uris === undefined ? [] : parseUris(uris);
+    const secretChanges = parseSecretChanges({ setFields, prompts });
+    const { items, folders } = await loadVault();
     if (signal.aborted) {
         return cancelRequest();
     }
+    if (items.some((item) => !item.deletedDate && item.name === name)) {
+        throw new Error(`An item named ${JSON.stringify(name)} already exists.`);
+    }
+    const folderId = findFolderId(folders, folder);
+    const base = buildLoginItem({ name, folderId, username, uris: parsedUris, notes, password: null });
+    const additions = describeSecretChanges(base, secretChanges);
 
-    await track((async () => {
-        // bw edit item は項目全体を置き換える。承認を待つ間に別の端末で加えられた変更を上書きしないよう、同期してから更新日時を照合する。
-        await checkedBw(["sync"]);
-        const current = JSON.parse(await checkedBw(["get", "item", item.id]));
-        if (current.revisionDate !== item.revisionDate) {
-            say("承認を待つ間に、この項目が別の場所で変更されたため、保存しませんでした。");
-            throw new Error(`Item ${JSON.stringify(item.name)} was changed elsewhere while waiting for approval. Run edit again.`);
-        }
-        const encoded = Buffer.from(JSON.stringify(applyEdit(current, changes))).toString("base64");
-        await checkedBw(["edit", "item", item.id], { input: encoded });
-    })());
-    say(`項目 ${item.name} を変更しました。`);
-    return { approved: true, name: preview.name };
+    sayDetails([
+        ["項目名", name],
+        ["フォルダ", folder ?? "(なし)"],
+        ["ユーザー名", usernameValue(username) ?? "(なし)"],
+        [`${requester} の説明`, explanation],
+    ]);
+    if (parsedUris.length > 0) {
+        sayBlock("URI", describeUris(parsedUris));
+    }
+    if (typeof notes === "string" && notes.length > 0) {
+        sayBlock("メモ", notesLines(notes));
+    }
+    additions.forEach(({ label, after }) => sayBlock(label, [after]));
+    sayInputNotice(secretChanges.prompts, requester);
+    const result = await approveAndSave({
+        approve: () => confirm(`新しい項目 ${name} をこの内容で作成しますか？`, signal),
+        prompts: secretChanges.prompts,
+        readSecret: (target) => readSecretInput(target, signal),
+        signal,
+        save: (inputs) => trackSave(saveIfNameUnused({
+            name,
+            signal,
+            loadItems: async () => {
+                await checkedBw(["sync"]);
+                return JSON.parse(await checkedBw(["list", "items"]));
+            },
+            build: () => applySecretChanges(base, secretChanges, inputs),
+            write: (item) => checkedBw(["create", "item"], { input: encodeItem(item) }),
+        })),
+    });
+    if (!result.approved) {
+        return result;
+    }
+    say(`項目 ${name} を作成しました。`);
+    return { approved: true, name };
 }
 
 async function handleReport({ checkExposed = false, client }) {
@@ -613,12 +770,19 @@ async function handleGenerate({
         return cancelRequest();
     }
 
-    await track((async () => {
+    const saved = await track((async () => {
         const password = (await checkedBw(args)).trim();
         // bw create は Base64 でエンコードされた JSON を入力として受け取る。
         const encoded = Buffer.from(JSON.stringify(buildLoginItem({ name, folderId, username, uris: parsedUris, notes, password }))).toString("base64");
+        if (signal.aborted) {
+            return false;
+        }
         await checkedBw(["create", "item"], { input: encoded });
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`項目 ${name} を作成し、生成した値をパスワードとして保存しました。値は ${clientName(client)} に返していません。`);
     return { approved: true, name };
 }
@@ -648,13 +812,20 @@ async function handleFolderCreate({ name, reason, client }, signal) {
         return cancelRequest();
     }
 
-    await track((async () => {
+    const saved = await track((async () => {
         // 承認を待つ間に別の場所で同名のフォルダが作られた場合に、同名のフォルダを重複して作らないよう、同期してから照合する。
         await checkedBw(["sync"]);
         assertNewFolderName(JSON.parse(await checkedBw(["list", "folders"])), folderName);
         const encoded = Buffer.from(JSON.stringify({ name: folderName })).toString("base64");
+        if (signal.aborted) {
+            return false;
+        }
         await checkedBw(["create", "folder"], { input: encoded });
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`フォルダ ${folderName} を作成しました。`);
     return { approved: true, name: folderName };
 }
@@ -696,7 +867,7 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
     }
 
     const moved = [];
-    await track((async () => {
+    const saved = await track((async () => {
         // 1 件でも別の場所で変更されていれば、どの項目も保存しない。保存の途中で失敗した場合に備え、保存済みの項目を記録する。
         await checkedBw(["sync"]);
         const latest = JSON.parse(await checkedBw(["list", "items"]));
@@ -705,6 +876,9 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
         if (changed.length > 0) {
             say("承認を待つ間に、次の項目が別の場所で変更されたため、どの項目も移動しませんでした。", ...changed.map((name) => `  ${name}`));
             throw new Error(`Items were changed elsewhere while waiting for approval: ${changed.map((name) => JSON.stringify(name)).join(", ")}. Nothing was moved. Run move again.`);
+        }
+        if (signal.aborted) {
+            return false;
         }
         for (const [index, item] of targets.entries()) {
             try {
@@ -716,7 +890,11 @@ async function handleMove({ items: names, folder, noFolder, reason, client }, si
             }
             moved.push(item.name);
         }
+        return true;
     })());
+    if (!saved) {
+        return cancelRequest();
+    }
     say(`${moved.length} 件の項目をフォルダ ${destination} へ移動しました。`);
     return { approved: true, moved, unchanged };
 }
@@ -728,6 +906,7 @@ const ROUTES = {
     "/folders": handleFolders,
     "/send": handleSend,
     "/generate": handleGenerate,
+    "/create": handleCreate,
     "/notes": handleNotes,
     "/edit": handleEdit,
     "/move": handleMove,
@@ -744,6 +923,7 @@ const ROUTE_TITLES = {
     "/compare": "秘密値の一致照合リクエスト",
     "/send": "秘密値の送信リクエスト",
     "/generate": "秘密値の生成・保存リクエスト",
+    "/create": "項目の作成リクエスト",
     "/notes": "メモとフィールドの値の読み取りリクエスト",
     "/edit": "項目の変更リクエスト",
     "/folders": "フォルダ一覧の取得リクエスト",
@@ -754,7 +934,7 @@ const ROUTE_TITLES = {
 
 function resetIdleTimer() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => shutdown(`${idleLimitMinutes} 分間操作がなかったため`), idleLimitMinutes * 60 * 1000);
+    idleTimer = setTimeout(() => shutdown(`${idleLimitMinutes} 分間操作がなかったため`, { idle: true }), idleLimitMinutes * 60 * 1000);
 }
 
 function isAuthorized(request, port) {
@@ -853,7 +1033,7 @@ function handleRequest(request, response, port) {
 
 function createStateFile() {
     try {
-        writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, ready: false }), { flag: "wx", mode: 0o600 });
+        writeFileSync(STATE_FILE, JSON.stringify({ pid: process.pid, ready: false, unlockBy: Date.now() + idleLimitMinutes * 60 * 1000 }), { flag: "wx", mode: 0o600 });
         return true;
     } catch (error) {
         if (error.code === "EEXIST") {
@@ -864,7 +1044,7 @@ function createStateFile() {
 }
 
 async function isStale(state) {
-    if (!state || !isProcessAlive(state.pid)) {
+    if (!state || state.expired || !isProcessAlive(state.pid)) {
         return true;
     }
     return state.ready === true && !(await canConnect(state.port));
@@ -888,7 +1068,15 @@ function removeOwnStateFile() {
     }
 }
 
-function lockAndClose(reason) {
+function replaceStateFile(state) {
+    // 付属スクリプトと他の仲介プロセスが状態ファイルを読むため、書き込み途中の内容を読まれないよう、別名で書いてから置き換える。
+    const pending = `${STATE_FILE}.${process.pid}.tmp`;
+    writeFileSync(pending, JSON.stringify(state), { mode: 0o600 });
+    renameSync(pending, STATE_FILE);
+}
+
+function lockAndClose(reason, { idle }) {
+    const expired = idle && !session;
     if (session) {
         const result = spawnSync("bw", ["lock"], { env: bwEnv(), stdio: "ignore", windowsHide: true });
         session = null;
@@ -898,13 +1086,17 @@ function lockAndClose(reason) {
     } else {
         say(`${reason}、終了します。`);
     }
-    removeOwnStateFile();
+    if (expired && readState()?.pid === process.pid) {
+        replaceStateFile({ pid: process.pid, ready: false, expired: true });
+    } else {
+        removeOwnStateFile();
+    }
     say(workRunning ? "実行中のコマンドが終わってから、このウィンドウを閉じます。" : "このウィンドウは 3 秒後に閉じます。");
     // stop の HTTP 応答を返し終え、利用者がウィンドウの最終表示を確認できるまで待機してから終了する。
     activeWork.then(() => delay(CLOSE_DELAY_MS)).then(() => process.exit(0));
 }
 
-function shutdown(reason, { immediate = false } = {}) {
+function shutdown(reason, { immediate = false, idle = false } = {}) {
     if (shuttingDown) {
         return;
     }
@@ -914,11 +1106,11 @@ function shutdown(reason, { immediate = false } = {}) {
     server?.close();
     section("終了");
     if (immediate || !workRunning) {
-        lockAndClose(reason);
+        lockAndClose(reason, { idle });
         return;
     }
     say("実行中の処理が終わってから、保管庫をロックして終了します。");
-    activeWork.then(() => lockAndClose(reason));
+    activeWork.then(() => lockAndClose(reason, { idle }));
 }
 
 async function unlock() {
@@ -980,10 +1172,7 @@ async function main() {
     server = createServer((request, response) => handleRequest(request, response, server.address().port));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address();
-    // 付属スクリプトと他の仲介プロセスが状態ファイルを読むため、書き込み途中の内容を読まれないよう、別名で書いてから置き換える。
-    const pending = `${STATE_FILE}.${process.pid}.tmp`;
-    writeFileSync(pending, JSON.stringify({ port, token, pid: process.pid, ready: true }), { mode: 0o600 });
-    renameSync(pending, STATE_FILE);
+    replaceStateFile({ port, token, pid: process.pid, ready: true });
     resetIdleTimer();
     say(
         "",

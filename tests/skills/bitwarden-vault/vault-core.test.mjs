@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
+import { execFile, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { run } from "../../../.rulesync/skills/bitwarden-vault/scripts/bw-vault.mjs";
+import { applySecretChanges, describeSecretChanges, editItem, parseSecretChanges } from "../../../.rulesync/skills/bitwarden-vault/scripts/secret-fields.mjs";
+import { approveAndSave, createSecretBuffer, createTypeAheadFilter, saveIfNameUnused, saveIfUnchanged } from "../../../.rulesync/skills/bitwarden-vault/scripts/secret-input.mjs";
+import { UnlockExpiredError, WindowClosedError, waitForUnlock, waitTimeoutMs } from "../../../.rulesync/skills/bitwarden-vault/scripts/unlock-wait.mjs";
 import {
     applyEdit,
     assertItemName,
@@ -83,15 +92,23 @@ test("一覧の追加情報は指定したものだけを返し、値を含め�
         id: "7", name: "Example-Account-Main", type: 1, notes: SECRET, favorite: true, reprompt: 1,
         creationDate: "2026-01-01T00:00:00Z", revisionDate: "2026-02-01T00:00:00Z",
         login: { username: "saka", password: SECRET, totp: SECRET, passwordRevisionDate: null, uris: [{ uri: "https://example.com", match: null }, { uri: "https://a.example.com", match: 1 }] },
-        fields: [{ name: "PIN", value: SECRET, type: 0 }, { name: "API", value: SECRET, type: 1 }],
+        fields: [{ name: "PIN", value: SECRET, type: 0 }, { name: "API", value: SECRET, type: 1 }, { name: "Empty", value: null, type: 1 }, { name: "ID", value: null, type: 3, linkedId: 101 }, { name: "Blank", value: "", type: 0 }, { name: "Flag", value: "false", type: 2 }],
     };
     assert.deepEqual(Object.keys(summarizeItems([item], [])[0]), ["name", "folder", "type", "hasPassword"]);
     const [summary] = summarizeItems([item], [], listDetails("uris,username,dates,fields,flags"));
     assert.ok(!JSON.stringify(summary).includes(SECRET));
     assert.deepEqual(summary.uris, [{ uri: "https://example.com", match: "default" }, { uri: "https://a.example.com", match: "host" }]);
     assert.equal(summary.username, "saka");
-    assert.deepEqual(summary.fields, [{ name: "PIN", type: "text" }, { name: "API", type: "hidden" }]);
+    assert.deepEqual(summary.fields, [
+        { name: "PIN", type: "text", hasValue: true },
+        { name: "API", type: "hidden", hasValue: true },
+        { name: "Empty", type: "hidden", hasValue: false },
+        { name: "ID", type: "linked", linkedTo: "password" },
+        { name: "Blank", type: "text", hasValue: false },
+        { name: "Flag", type: "boolean", hasValue: true },
+    ]);
     assert.deepEqual([summary.hasNotes, summary.hasTotp, summary.favorite, summary.reprompt], [true, true, true, true]);
+    assert.deepEqual(summarizeItems([items[0]], [], ["fields"])[0].fields, []);
     assert.throws(() => listDetails("uris,password"), /Unknown --with/);
 });
 
@@ -594,3 +611,435 @@ test("generate で --x と --no-x を同時に指定すると拒否する", asyn
     }
 });
 
+function unlockScenario(states, options = {}) {
+    let clock = 0;
+    const steps = [...states];
+    return waitForUnlock({
+        timeoutMs: Infinity,
+        readUnlockState: () => (steps.length > 1 ? steps.shift() : steps[0]),
+        isRunning: async () => true,
+        now: () => clock,
+        sleep: async (ms) => {
+            clock += ms;
+        },
+        ...options,
+    });
+}
+
+const LOCKED = { pid: 1, ready: false, unlockBy: 15 * 60 * 1000 };
+const UNLOCKED = { pid: 1, ready: true, port: 1, token: "t" };
+
+test("解除の待機は、90 秒を過ぎてからの解除も検知する", async () => {
+    assert.equal(await unlockScenario([...Array(100).fill(LOCKED), UNLOCKED]), true);
+});
+
+const EXPIRED = { pid: LOCKED.pid, ready: false, expired: true };
+
+test("解除の待機は、ウィンドウが閉じた場合と時間切れで終了した場合を、確認した時刻によらず区別する", async () => {
+    await assert.rejects(unlockScenario([LOCKED, LOCKED, null]), WindowClosedError);
+    await assert.rejects(unlockScenario([{ ...LOCKED, unlockBy: 1000 }, null]), WindowClosedError);
+    await assert.rejects(unlockScenario([LOCKED, EXPIRED]), UnlockExpiredError);
+});
+
+test("解除の待機は、以前の仲介プロセスが残した時間切れの記録を、待機の結果として扱わない", async () => {
+    const previous = { ...EXPIRED, pid: 2 };
+    assert.equal(await unlockScenario([previous, LOCKED, UNLOCKED], { launchGraceMs: 10000 }), true);
+    await assert.rejects(unlockScenario([previous], { launchGraceMs: 10000 }), WindowClosedError);
+    await assert.rejects(unlockScenario([previous], { lastSeen: LOCKED }), WindowClosedError);
+});
+
+test("解除の待機は、期限を過ぎても残る未解除の状態を待ち続けない", async () => {
+    await assert.rejects(unlockScenario([LOCKED]), UnlockExpiredError);
+});
+
+test("解除の待機は、指定時間を過ぎると未解除として返る", async () => {
+    assert.equal(await unlockScenario([LOCKED], { timeoutMs: 5000 }), false);
+    assert.equal(waitTimeoutMs(undefined), Infinity);
+    for (const minutes of [1, 9, 720]) {
+        assert.equal(waitTimeoutMs(String(minutes)), minutes * 60 * 1000);
+    }
+    for (const value of ["0", "721", "1.5", "abc", ""]) {
+        assert.throws(() => waitTimeoutMs(value), /--timeout/, value);
+    }
+});
+
+test("解除の待機は、待機を始める前に見えていた状態が消えた場合も原因を返す", async () => {
+    await assert.rejects(unlockScenario([null], { lastSeen: LOCKED }), WindowClosedError);
+    await assert.rejects(unlockScenario([null], { lastSeen: { ...LOCKED, unlockBy: -24 * 60 * 60 * 1000 } }), WindowClosedError);
+    await assert.rejects(unlockScenario([EXPIRED], { lastSeen: LOCKED }), UnlockExpiredError);
+});
+
+test("解除の待機は、応答しない仲介プロセスを解除済みとも待機中とも扱わない", async () => {
+    await assert.rejects(unlockScenario([LOCKED, UNLOCKED], { isRunning: async () => false }), WindowClosedError);
+});
+
+test("起動直後は、猶予の間に限りウィンドウの状態がなくても待つ", async () => {
+    assert.equal(await unlockScenario([null, null, LOCKED, UNLOCKED], { launchGraceMs: 10000 }), true);
+    await assert.rejects(unlockScenario([null], { launchGraceMs: 10000 }), WindowClosedError);
+});
+
+const TYPED = "typed-secret-9876543210";
+// 種別と linkedId の数値: https://github.com/bitwarden/clients/tree/main/libs/common/src/vault/enums
+const bank = {
+    id: "b1", type: 1, name: "Bank-Account-Main", notes: "用途", revisionDate: "r1", passwordHistory: [{ password: SECRET }],
+    login: { username: "saka", password: SECRET, totp: SECRET, fido2Credentials: [{ keyValue: SECRET }], uris: [] },
+    fields: [
+        { name: "店番", value: "001", type: 0, linkedId: null },
+        { name: "取引パスワード", value: SECRET, type: 1, linkedId: null },
+        { name: "有効", value: "true", type: 2, linkedId: null },
+        { name: "ログインID", value: null, type: 3, linkedId: 100 },
+        { name: "重複", value: "a", type: 0, linkedId: null },
+        { name: "重複", value: "b", type: 0, linkedId: null },
+    ],
+};
+const changeBank = (request, inputs) => applySecretChanges(bank, parseSecretChanges(request), inputs);
+const fieldOf = (item, name) => item.fields.find((field) => field.name === name);
+
+test("カスタムフィールドを種別ごとに追加・更新し、指定していないものを保つ", () => {
+    const edited = changeBank({
+        setFields: JSON.stringify([
+            { name: "店番", type: "text", value: "002" },
+            { name: "有効", type: "boolean", value: false },
+            { name: "ログインID", type: "linked", linkedTo: "password" },
+            { name: "口座番号", type: "text", value: "0012345" },
+            { name: "暗証番号", type: "hidden" },
+        ]),
+    });
+    assert.equal(fieldOf(edited, "店番").value, "002");
+    assert.equal(fieldOf(edited, "有効").value, "false");
+    assert.equal(fieldOf(edited, "ログインID").linkedId, 101);
+    assert.deepEqual([fieldOf(edited, "口座番号").type, fieldOf(edited, "口座番号").value], [0, "0012345"]);
+    assert.deepEqual([fieldOf(edited, "暗証番号").type, fieldOf(edited, "暗証番号").value], [1, null]);
+    const { fields: editedFields, ...editedRest } = edited;
+    const { fields: originalFields, ...originalRest } = bank;
+    assert.deepEqual(editedRest, originalRest);
+    assert.deepEqual(editedFields.filter(({ name }) => ["取引パスワード", "重複"].includes(name)), originalFields.filter(({ name }) => ["取引パスワード", "重複"].includes(name)));
+});
+
+test("値の消去はフィールドを残し、フィールドの削除と区別する", () => {
+    const cleared = changeBank({ clears: ["field:取引パスワード", "totp"] });
+    assert.equal(fieldOf(cleared, "取引パスワード").value, null);
+    assert.equal(cleared.login.totp, null);
+    assert.equal(cleared.login.password, SECRET);
+    assert.equal(fieldOf(changeBank({ clears: ["field:店番"] }), "店番").value, null);
+    const removed = changeBank({ removeFields: ["取引パスワード"] });
+    assert.deepEqual(removed.fields, bank.fields.filter(({ name }) => name !== "取引パスワード"));
+    const single = { ...bank, fields: [bank.fields[0]] };
+    assert.deepEqual(applySecretChanges(single, parseSecretChanges({ removeFields: ["店番"] })).fields, []);
+});
+
+test("入力した値を指定した対象だけに保存する", () => {
+    const edited = changeBank(
+        { setFields: '[{"name":"新しい,暗証","type":"hidden"}]', prompts: ["password", "field:新しい,暗証"] },
+        new Map([["password", TYPED], ["field:新しい,暗証", ` ${TYPED} `]]),
+    );
+    assert.equal(edited.login.password, TYPED);
+    assert.equal(fieldOf(edited, "新しい,暗証").value, ` ${TYPED} `);
+    assert.equal(edited.login.totp, SECRET);
+    assert.equal(fieldOf(edited, "取引パスワード").value, SECRET);
+    const updated = changeBank({ prompts: ["totp", "field:取引パスワード"] }, new Map([["totp", "typed-totp"], ["field:取引パスワード", TYPED]]));
+    assert.deepEqual([updated.login.totp, fieldOf(updated, "取引パスワード").value, updated.login.password], ["typed-totp", TYPED, SECRET]);
+    assert.throws(() => changeBank({ prompts: ["password"] }, new Map()), /No value/);
+});
+
+test("対象を一意に決められない変更と、漏えいや誤った上書きにつながる変更を拒否する", () => {
+    const set = (field) => ({ setFields: JSON.stringify([field]) });
+    for (const request of [
+        set({ name: "重複", type: "text", value: "c" }),
+        { removeFields: ["重複"] },
+        { clears: ["field:重複"] },
+        set({ name: "取引パスワード", type: "text", value: "x" }),
+        set({ name: "取引パスワード", type: "hidden" }),
+        set({ name: "店番", type: "boolean", value: true }),
+        { ...set({ name: "店番", type: "hidden" }), prompts: ["field:店番"] },
+        set({ name: "有効", type: "text", value: "x" }),
+        set({ name: "ログインID", type: "text", value: "x" }),
+        { removeFields: ["存在しない"] },
+        { prompts: ["field:存在しない"] },
+        { prompts: ["field:店番"] },
+        { prompts: ["field:有効"] },
+        { prompts: ["field:ログインID"] },
+        { clears: ["field:有効"] },
+        set({ name: "リンク", type: "linked", linkedTo: "number" }),
+    ]) {
+        assert.throws(() => changeBank(request), Error, JSON.stringify(request));
+    }
+    const note = { id: "n", type: 2, name: "Note", fields: [] };
+    assert.throws(() => applySecretChanges(note, parseSecretChanges({ prompts: ["password"] })), /not a login/);
+    assert.throws(() => applySecretChanges(note, parseSecretChanges(set({ name: "L", type: "linked", linkedTo: "username" }))), /no properties/);
+});
+
+test("要求に含まれる不正なフィールド指定と矛盾する変更を拒否する", () => {
+    const set = (...fields) => JSON.stringify(fields);
+    for (const request of [
+        { setFields: set({ name: "K", type: "hidden", value: TYPED }) },
+        { setFields: set({ name: "K", type: "text", value: "" }) },
+        { setFields: set({ name: "K", type: "text" }) },
+        { setFields: set({ name: "K", type: "boolean", value: "true" }) },
+        { setFields: set({ name: "K", type: "boolean" }) },
+        { setFields: set({ name: "K", type: "linked" }) },
+        { setFields: set({ name: "K", type: "linked", linkedTo: "username", value: "x" }) },
+        { setFields: set({ name: "K", type: "text", value: "x", linkedTo: "username" }) },
+        { setFields: set({ name: "K\u001b[2J", type: "text", value: "x" }) },
+        { setFields: set({ name: "K\u202e", type: "text", value: "x" }) },
+        { setFields: set({ name: " ", type: "text", value: "x" }) },
+        { setFields: set({ name: "K", type: "text", value: "x", note: "y" }) },
+        { setFields: "[]" },
+        { setFields: "{" },
+        { prompts: ["username"] },
+        { prompts: ["field:"] },
+        { prompts: ["password", "password"] },
+        { prompts: ["password"], clears: ["password"] },
+        { prompts: ["field:K"], removeFields: ["K"] },
+        { setFields: set({ name: "K", type: "text", value: "x" }), prompts: ["field:K"] },
+        { setFields: set({ name: "K", type: "hidden" }), removeFields: ["K"] },
+        { setFields: set({ name: "K", type: "text", value: "x" }, { name: "K", type: "text", value: "y" }) },
+        { removeFields: ["K"], clears: ["field:K"] },
+    ]) {
+        assert.throws(() => parseSecretChanges(request), (error) => !error.message.includes(TYPED), JSON.stringify(request));
+    }
+});
+
+test("承認画面の変更内容に、隠しフィールドとパスワードの値を含めない", () => {
+    const rows = describeSecretChanges(bank, parseSecretChanges({
+        setFields: '[{"name":"店番","type":"text","value":"002"}]',
+        prompts: ["password", "field:取引パスワード"],
+        clears: ["totp"],
+    }));
+    assert.equal(rows.length, 4);
+    assert.ok(!JSON.stringify(rows).includes(SECRET));
+    const branch = rows.find(({ label }) => label.includes("店番"));
+    assert.ok(branch.before.includes("001") && branch.after.includes("002"));
+    assert.ok(!JSON.stringify(describeSecretChanges(bank, parseSecretChanges({ removeFields: ["取引パスワード"] }))).includes(SECRET));
+});
+
+test("名前などの変更とフィールドの変更を、1 回の編集にまとめる", () => {
+    const edited = editItem(bank, { name: "Bank-Account-Sub" }, parseSecretChanges({ removeFields: ["店番"] }));
+    assert.equal(edited.name, "Bank-Account-Sub");
+    assert.equal(fieldOf(edited, "店番"), undefined);
+    const entered = editItem(bank, {}, parseSecretChanges({ prompts: ["password"] }), new Map([["password", TYPED]]));
+    assert.equal(entered.login.password, TYPED);
+    assert.equal(entered.name, bank.name);
+    assert.throws(() => editItem(bank, {}, parseSecretChanges()), /at least one/);
+});
+
+function typeSecret(...chunks) {
+    const buffer = createSecretBuffer();
+    const echo = chunks.map((chunk) => buffer.feed(chunk)).join("");
+    return { echo, submitted: buffer.submitted, result: buffer.result() };
+}
+
+test("秘密値の入力は画面に値を出さず、前後の空白を保つ", () => {
+    const { echo, submitted, result } = typeSecret(" pa", "sx\b", "s ", "\r");
+    assert.deepEqual(result, { status: "entered", value: " pass " });
+    assert.equal(submitted, true);
+    assert.match(echo.replaceAll("\b \b", ""), /^\*+$/);
+    assert.deepEqual(typeSecret("pass\r\n").result, { status: "entered", value: "pass" });
+    assert.equal(typeSecret("a", "\u001b[D", "b\n").result.value, "ab");
+});
+
+test("空の入力と Ctrl+C は中止、複数行と制御文字は不正な入力として扱う", () => {
+    assert.equal(typeSecret("\r").result.status, "cancelled");
+    assert.equal(typeSecret("abc\u0003").result.status, "cancelled");
+    assert.equal(typeSecret("line1\nline2\n").result.status, "invalid");
+    assert.equal(typeSecret("line1\n", "line2").result.status, "invalid");
+    for (const chunks of [["line1\r", "\r"], ["line1\n\n"], ["line1\n", "\u001b[0mline2\n"], ["line1\n", "\u001b[A"], ["line1\u2028line2\r"], ["line1\u2029line2\r"], ["ab", "\u001b[Dcd\r"], ["ab", "\u001b", "[Dcd\r"], ["ab\u001b[D", "cd\r"], ["ab", "\u001b[Dcd", "\r"], ["\u001bsecret", "\r"], ["\nline2\r"], ["\r\nline2\r"], ["line1\r\n\n"], ["line1\r\n\r\n"], ["line1\u0085line2\r"], ["line1\u000bline2\r"], ["line1\u000cline2\r"]]) {
+        assert.equal(typeSecret(...chunks).result.status, "invalid", JSON.stringify(chunks));
+    }
+    assert.deepEqual(typeSecret("pass\r", "\n").result, { status: "entered", value: "pass" });
+    assert.equal(typeSecret("a\tb\r").result.status, "invalid");
+    assert.equal(typeSecret("a\u200bb\r").result.status, "invalid");
+});
+
+test("表示の直後に届き始めた入力は、途切れるまで無視し、後半だけを受け取らない", () => {
+    let clock = 0;
+    const isTypeAhead = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    const ignoredAt = (time) => {
+        clock = time;
+        return isTypeAhead();
+    };
+    assert.deepEqual([250, 350, 450].map(ignoredAt), [true, true, true]);
+    assert.deepEqual([600, 610].map(ignoredAt), [false, false]);
+    clock = 0;
+    const untouched = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    clock = 300;
+    assert.equal(untouched(), false);
+    clock = 0;
+    const early = createTypeAheadFilter({ windowMs: 300, quietMs: 150, now: () => clock });
+    for (const time of [50, 220]) {
+        clock = time;
+        assert.equal(early(), true, String(time));
+    }
+});
+
+async function saveScenario({ approval = { approved: true }, entries, abortDuring } = {}) {
+    const controller = new AbortController();
+    const saved = [];
+    let asked = 0;
+    const response = await approveAndSave({
+        approve: async () => approval,
+        prompts: [{ key: "password" }, { key: "totp" }],
+        readSecret: async ({ key }) => {
+            asked += 1;
+            if (abortDuring === asked) {
+                controller.abort();
+            }
+            return entries ? entries[asked - 1] : { status: "entered", value: `${TYPED}-${key}` };
+        },
+        signal: controller.signal,
+        save: async (inputs) => {
+            saved.push([...inputs]);
+            return true;
+        },
+    });
+    return { response, saved, asked };
+}
+
+test("承認とすべての入力が済んだときに限り、1 回だけ保存する", async () => {
+    const { response, saved } = await saveScenario();
+    assert.deepEqual(saved, [[["password", `${TYPED}-password`], ["totp", `${TYPED}-totp`]]]);
+    assert.equal(response.approved, true);
+    assert.ok(!JSON.stringify(response).includes(TYPED));
+});
+
+test("拒否、入力の中止、要求の取り消しでは保存しない", async () => {
+    const rejected = await saveScenario({ approval: { approved: false, cancelled: false, reason: "不要" } });
+    assert.deepEqual(rejected, { response: { approved: false, cancelled: false, reason: "不要" }, saved: [], asked: 0 });
+    const stopped = await saveScenario({ entries: [{ status: "entered", value: TYPED }, { status: "cancelled" }] });
+    assert.deepEqual(stopped.saved, []);
+    assert.equal(stopped.response.inputCancelled, true);
+    assert.ok(!JSON.stringify(stopped.response).includes(TYPED));
+    for (const scenario of [{ entries: [{ status: "aborted" }] }, { abortDuring: 1 }, { abortDuring: 2 }]) {
+        const aborted = await saveScenario(scenario);
+        assert.deepEqual(aborted.saved, []);
+        assert.equal(aborted.response.cancelled, true);
+    }
+});
+
+test("保存の直前の同期中に要求が取り消されると保存しない", async () => {
+    const saves = {
+        edit: (options) => saveIfUnchanged({ item: bank, load: options.sync, ...options }),
+        create: (options) => saveIfNameUnused({ name: "Bank-Account-New", loadItems: async () => [await options.sync()], ...options }),
+    };
+    for (const [name, save] of Object.entries(saves)) {
+        for (const abort of [false, true]) {
+            const controller = new AbortController();
+            const written = [];
+            const response = await approveAndSave({
+                approve: async () => ({ approved: true }),
+                prompts: [],
+                readSecret: async () => assert.fail(),
+                signal: controller.signal,
+                save: () => save({
+                    signal: controller.signal,
+                    sync: async () => {
+                        if (abort) {
+                            controller.abort();
+                        }
+                        return bank;
+                    },
+                    build: () => bank,
+                    write: async (item) => written.push(item),
+                }),
+            });
+            assert.equal(written.length, abort ? 0 : 1, name);
+            assert.equal(response.approved, !abort, name);
+            assert.equal(response.cancelled === true, abort, name);
+        }
+    }
+});
+
+test("入力を待つ間に項目が変更されるか、同名の項目が作られると保存しない", async () => {
+    const written = [];
+    const write = async (item) => written.push(item);
+    const { signal } = new AbortController();
+    await assert.rejects(saveIfUnchanged({ signal, item: bank, load: async () => ({ ...bank, revisionDate: "r2" }), build: (item) => item, write }), /changed elsewhere/);
+    await assert.rejects(saveIfNameUnused({ signal, name: bank.name, loadItems: async () => [bank], build: () => bank, write }), /already exists/);
+    assert.deepEqual(written, []);
+    await saveIfUnchanged({ signal, item: bank, load: async () => ({ ...bank, notes: "最新" }), build: (item) => item, write });
+    assert.equal(written[0].notes, "最新");
+    await saveIfNameUnused({ signal, name: bank.name, loadItems: async () => [{ ...bank, deletedDate: "d" }], build: () => bank, write });
+    assert.equal(written.length, 2);
+});
+
+const CLI = fileURLToPath(new URL("../../../.rulesync/skills/bitwarden-vault/scripts/bw-vault.mjs", import.meta.url));
+
+async function withFakeBroker(use) {
+    const home = mkdtempSync(join(tmpdir(), "bitwarden-vault-test-"));
+    const received = [];
+    const server = createServer((request, response) => {
+        const chunks = [];
+        request.on("data", (chunk) => chunks.push(chunk));
+        request.on("end", () => {
+            received.push({ path: request.url, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) });
+            response.end(JSON.stringify({ ok: true, approved: true }));
+        });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const directory = join(home, ".local", "agent-source", "state", "bitwarden-vault");
+    const cli = (...args) => new Promise((resolve) => {
+        // os.homedir() は Windows で USERPROFILE、POSIX で HOME を参照するため、両方を一時ディレクトリへ向ける。
+        execFile(process.execPath, [CLI, ...args], { env: { ...process.env, USERPROFILE: home, HOME: home } }, (error, stdout, stderr) => resolve({ failed: error !== null, stdout, stderr }));
+    });
+    const publish = (state = { pid: process.pid, ready: true, port: server.address().port, token: "t" }) => {
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, "broker.json"), JSON.stringify(state));
+    };
+    try {
+        await use({ cli, publish, received });
+    } finally {
+        server.close();
+        rmSync(home, { recursive: true, force: true });
+    }
+}
+
+test("wait は、仲介プロセスがなければ失敗し、解除済みなら成功する", async () => {
+    await withFakeBroker(async ({ cli, publish }) => {
+        assert.equal((await cli("wait")).failed, true);
+        publish();
+        const { failed, stdout } = await cli("wait");
+        assert.equal(failed, false);
+        assert.equal(JSON.parse(stdout).unlocked, true);
+        assert.equal((await cli("wait", "--timeout", "0")).failed, true);
+    });
+});
+
+test("wait は、仲介プロセスが時間切れで終了した後に実行しても、時間切れを返す", async () => {
+    await withFakeBroker(async ({ cli, publish }) => {
+        const { pid } = spawnSync(process.execPath, ["--version"]);
+        publish({ pid, ready: false, expired: true });
+        const { failed, stderr } = await cli("wait");
+        assert.ok(failed);
+        assert.match(stderr, /idle timeout/);
+    });
+});
+
+test("create と edit は、繰り返し指定した変更をすべて仲介プロセスへ渡す", async () => {
+    await withFakeBroker(async ({ cli, publish, received }) => {
+        publish();
+        const fields = JSON.stringify([{ name: "店番", type: "text", value: "001" }]);
+        await cli("edit", "--item", "A", "--set-fields", fields, "--remove-field", "X", "--remove-field", "Y,Z", "--prompt", "password", "--prompt", "field:P,Q", "--clear", "totp", "--clear", "field:C", "--reason", "r");
+        await cli("create", "--name", "A-Account-B", "--set-fields", fields, "--prompt", "password", "--prompt", "totp", "--reason", "r");
+        const [edit, create] = received;
+        assert.equal(edit.path, "/edit");
+        assert.deepEqual([edit.body.setFields, edit.body.removeFields, edit.body.prompts, edit.body.clears], [fields, ["X", "Y,Z"], ["password", "field:P,Q"], ["totp", "field:C"]]);
+        assert.equal(create.path, "/create");
+        assert.deepEqual([create.body.setFields, create.body.prompts], [fields, ["password", "totp"]]);
+        assert.equal((await cli("create", "--name", "A-Account-B", "--clear", "password", "--reason", "r")).failed, true);
+        assert.equal((await cli("create", "--name", "A-Account-B", "--remove-field", "X", "--reason", "r")).failed, true);
+        assert.equal(received.length, 2);
+    });
+});
+
+test("隠しフィールドの値を含む指定は、仲介プロセスへ送る前に拒否する", async () => {
+    await withFakeBroker(async ({ cli, publish, received }) => {
+        publish();
+        const fields = JSON.stringify([{ name: "PIN", type: "hidden", value: TYPED }]);
+        for (const target of [["edit", "--item"], ["create", "--name"]]) {
+            const { failed, stdout, stderr } = await cli(...target, "Bank-Account-Main", "--set-fields", fields, "--reason", "test");
+            assert.equal(failed, true);
+            assert.ok(!(stdout + stderr).includes(TYPED));
+        }
+        assert.deepEqual(received, []);
+    });
+});
