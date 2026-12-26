@@ -12,8 +12,6 @@ description: >-
 
 複数ラウンドの調査計画と出典検証を伴う文献レビューでは、進行と検証に `deep-research` を用い、学術情報源の検索手段としてこの Skill を併用する。単発の論文検索、DOI 照合、引用確認では、この Skill を単独で用いてよい。
 
-探索の拡大・絞り込み、精読対象、終了条件などの調査戦略は依頼内容に応じて判断する。特定のデータベースや分析手法の利用は必須ではない。
-
 ## 利用可能な経路と使い分け
 
 目的に応じて次の公開 API から経路を選択する。仕様の詳細は各公式ドキュメントを参照すること。
@@ -50,7 +48,14 @@ description: >-
 
 ## 運用とクローズド論文の境界
 
-- API キーの扱い: 認証を要する API のキーは、Bitwarden（`bitwarden-vault` など）や実行環境の安全な経路を介し、会話へ露出させずに用いる。キーが利用できない環境では、認証不要の公開 API の範囲で調査し、不足する経路を報告する
+- API キーの確認: 認証を要する API（OpenAlex、Semantic Scholar、認証付きの PubMed）を用いる際は、`bitwarden-vault` などで該当する API キーの有無を確認する。キーが見つからない場合や `bitwarden-vault` を利用できない場合は、項目名の推測や無断での代替経路への切り替えを行わず、不足している API キーを示してユーザーへ方針を確認する
+- 認証付き API の実行: 認証を要する API を `bitwarden-vault` 経由で呼び出す際は、API キーを標準入力から受け取る付属スクリプトを実行し、結果を `--out` で指定したファイルから読み取る。複数リクエストは `--requests`（JSON 配列ファイル）にまとめて渡す。1 回の実行中はメモリ上の API キーが再利用される。API キーを会話やファイルへ出力してはならない
+
+  ```bash
+  node <bitwarden-vault のディレクトリ>/scripts/bw-vault.mjs send command --client <製品名> --item <項目名> --reason <説明> -- node <Skill のディレクトリ>/scripts/literature-api.mjs --provider openalex --requests <リクエスト JSON> --out <出力 JSON>
+  ```
+
+  `--provider` には `openalex`、`semantic-scholar`、`ncbi` のいずれかを指定する。単発実行では `--requests` の代わりに `--url <URL>`（POST リクエストでは `--method POST` と `--body-file <JSON ファイル>`）を指定する。`--requests` に指定するリクエスト JSON には、`{"url": "...", "method": "GET|POST", "body": {...}, "id": "..."}` の配列を記述する（`method`、`body`、`id` は任意）。付属スクリプトは指定プロバイダの公式エンドポイント以外への送信と HTTP リダイレクトの自動追従を拒否し、応答とエラー出力に含まれる秘密値をマスクする
 - 手元資産と接続済みツールの併用: 実行環境に手元の文献管理ライブラリ、ローカル PDF、または接続済みの学術 MCP が存在する場合は、クローズド論文の確認や手元の文献の検索に併用する
 - クローズド論文の境界: 出版社の著作権により、公開 API ではクローズド論文の本文だけでなく抄録も欠損する場合がある。OA 経路（OpenAlex の `best_oa_location`、Semantic Scholar の `openAccessPdf`、Europe PMC の `fullTextXML`、arXiv など）で合法な公開版を探し、取得できない場合は推測で補完せず、「抄録のみ確認」または「本文未確認」と明記する。ペイウォールの回避や無断スクレイピングを行ってはならない
 
