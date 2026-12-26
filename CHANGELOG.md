@@ -9,6 +9,7 @@
 ### Added
 
 - `colab-operator`: Google Colab のランタイムと Jupyter カーネルを `colab` CLI で操作する公式 Skill を、外部リポジトリ（`googlecolab/google-colab-cli`）から取得して配布するようにした
+- `literature-research`: 学術データベースの公開 API（OpenAlex、Crossref、Semantic Scholar、Europe PMC、PubMed、arXiv）の使い分け、API 固有の注意点、書誌照合の基準を定めた Skill を追加した
 
 ### Changed
 
