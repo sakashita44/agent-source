@@ -13,6 +13,19 @@
       "skillSelection": [
         "natural-japanese"
       ]
+    },
+    "googlecolab/google-colab-cli": {
+      "requestedRef": "main",
+      "resolvedRef": "8ba63ff1702dc15a7ac47bf68d187ca826f1d9b7",
+      "resolvedAt": "2026-12-26T18:35:02.541Z",
+      "skills": {
+        "colab-operator": {
+          "integrity": "sha256-e65d3363c2a145ac2d3f3da764e0b101618ed5a70863cc67e5112bc4a35d0db2"
+        }
+      },
+      "skillSelection": [
+        "colab-operator"
+      ]
     }
   }
 }

@@ -13,6 +13,11 @@
       "source": "coji/natural-japanese",
       "transport": "github",
       "skills": ["natural-japanese"]
+    },
+    {
+      "source": "googlecolab/google-colab-cli",
+      "transport": "github",
+      "skills": ["colab-operator"]
     }
   ]
 }
