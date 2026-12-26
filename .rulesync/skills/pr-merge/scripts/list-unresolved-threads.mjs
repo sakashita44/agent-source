@@ -85,9 +85,6 @@ export function parseArguments(argv) {
         throw new Error(`--pr must be a positive integer, received: ${parsed.pr}`);
     }
     const number = Number(parsed.pr);
-    if (!Number.isSafeInteger(number)) {
-        throw new Error(`--pr must be a positive integer, received: ${parsed.pr}`);
-    }
 
     return { owner, name, number };
 }
