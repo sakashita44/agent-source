@@ -81,8 +81,11 @@ export function parseArguments(argv) {
         throw new Error(`--repo must be <owner>/<name>, received: ${parsed.repo}`);
     }
 
-    const number = Number.parseInt(parsed.pr, 10);
-    if (!Number.isInteger(number) || number <= 0) {
+    if (!/^[1-9]\d*$/.test(parsed.pr)) {
+        throw new Error(`--pr must be a positive integer, received: ${parsed.pr}`);
+    }
+    const number = Number(parsed.pr);
+    if (!Number.isSafeInteger(number)) {
         throw new Error(`--pr must be a positive integer, received: ${parsed.pr}`);
     }
 
