@@ -35,6 +35,7 @@
 | Git | Git 操作を伴う Skill、および保守の棚卸し | — |
 | GitHub CLI（`gh`） | `pr-merge`、`release`（GitHub Release 作成時）、`bitwarden-vault`（GitHub Actions の secret 登録時） | 認証済みであること |
 | Google Cloud CLI（`gcloud`）と Application Default Credentials | `google-web-analytics`、`gemini-notebook` | 準備はエージェントへ依頼する（手順は `.rulesync/skills/google-web-analytics/references/setup.md` に記載されている） |
+| Google Colab CLI（`colab`）とログイン済みアカウント | `colab-operator` | ホストへ導入し、初回に `colab sessions` などで認証を完了すること |
 | ネイティブ版の Bitwarden CLI（`bw.exe`）とログイン済みアカウント | `bitwarden-vault` | Windows のみ対応。npm で導入した Bitwarden CLI には対応しない |
 | Notion MCP への接続と Notion アカウント | `notion-workspace` | Claude Code では claude.ai の Notion コネクタ、その他の配布先では `.rulesync/mcp.jsonc` に定義された Notion MCP が用いられる |
 

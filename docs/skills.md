@@ -66,3 +66,4 @@
 | `gemini-notebook` | ファイル、Web ページ、YouTube 動画を Gemini Notebook へソースとして投入する。ノートブックの作成とソースの処理状態の確認にも対応する | 自動 |
 | `bitwarden-vault` | Bitwarden の保管庫にある秘密値をエージェントに見せずに、GitHub Actions の secret 登録、SSH 経由の sudo 認証、任意コマンドへの受け渡し、新しい秘密値の生成と保存を実行する。項目やフォルダの棚卸し、項目の作成と編集（利用者が入力する秘密値の保存と、カスタムフィールドの追加・更新・削除を含む）、秘密値の一致照合にも対応する。秘密値を含みうる操作や保管庫の変更は、利用者が承認ウィンドウで許可してから実行される | 自動 |
 | `notion-workspace` | Notion MCP を用いて利用者の Notion ワークスペースを操作する。Notion 内に運用規則のページがあることを前提とし、その規則に従って操作する | 自動 |
+| `colab-operator` | Google Colab のランタイムと Jupyter カーネルを `colab` CLI で操作し、コードの実行やファイルの送受信を行う（外部リポジトリ `googlecolab/google-colab-cli` から取得。取得手順は [README.md の「初回セットアップ」](../README.md#初回セットアップ)を参照のこと） | 自動 |
