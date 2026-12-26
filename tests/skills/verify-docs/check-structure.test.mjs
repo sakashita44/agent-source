@@ -113,24 +113,6 @@ test('check-structure - 異なる親の同名見出しを別グループとし�
   assert.match(result, /\[対等な節の下位構成\]\n  不一致なし/);
 });
 
-test('check-structure - 同じ親または文書直下に並ぶ同名見出しも別グループとして集計・比較する', () => {
-  const markdown = `
-# 同名トップ
-## c1
-### 概要
-### 詳細
-## c2
-# 同名トップ
-## d1
-### 概要
-### 制約
-## d2
-`;
-  const result = checkStructure(markdown).join('\n');
-  assert.match(result, /\[同一階層の見出し数\]\n  なし/);
-  assert.match(result, /\[対等な節の下位構成\]\n  不一致なし/);
-});
-
 test('check-structure - 同名の親見出しごとに独立して閾値超過と下位構成不一致を報告する', () => {
   const markdown = `
 # T

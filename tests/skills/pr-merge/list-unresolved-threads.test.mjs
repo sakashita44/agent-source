@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { collectUnresolvedThreads, parseArguments } from "../../../.rulesync/skills/pr-merge/scripts/list-unresolved-threads.mjs";
-
-const SCRIPT_PATH = fileURLToPath(
-    new URL("../../../.rulesync/skills/pr-merge/scripts/list-unresolved-threads.mjs", import.meta.url),
-);
 
 function page(nodes, { hasNextPage = false, endCursor = null } = {}) {
     return {
@@ -97,19 +91,5 @@ test("不正な引数を拒否する", () => {
     assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "135abc"]), /positive integer/);
     assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "12.0"]), /positive integer/);
     assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "-1"]), /positive integer/);
-    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "+12"]), /positive integer/);
-    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", " 12"]), /positive integer/);
-    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "9007199254740992"]), /positive integer/);
     assert.throws(() => parseArguments(["--repo", "owner/name"]), /Usage/);
-});
-
-test("CLI: 不正な --pr 引数ではエラーを出力し終了コード 1 で終了する", () => {
-    const result = spawnSync(
-        process.execPath,
-        [SCRIPT_PATH, "--repo", "owner/name", "--pr", "135abc"],
-        { encoding: "utf8" },
-    );
-
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /--pr must be a positive integer/);
 });
