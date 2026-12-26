@@ -81,11 +81,15 @@ test("reviewThreadsを含まない応答を失敗として扱う", async () => {
 });
 
 test("引数を解釈する", () => {
-    assert.deepEqual(parseArguments(["--repo", "owner/name", "--pr", "12"]), { owner: "owner", name: "name", number: 12 });
+    assert.deepEqual(parseArguments(["--repo", "owner/name", "--pr", "1"]), { owner: "owner", name: "name", number: 1 });
+    assert.deepEqual(parseArguments(["--repo", "owner/name", "--pr", "102"]), { owner: "owner", name: "name", number: 102 });
 });
 
 test("不正な引数を拒否する", () => {
     assert.throws(() => parseArguments(["--repo", "ownername", "--pr", "12"]), /owner/);
     assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "0"]), /positive integer/);
+    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "135abc"]), /positive integer/);
+    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "12.0"]), /positive integer/);
+    assert.throws(() => parseArguments(["--repo", "owner/name", "--pr", "-1"]), /positive integer/);
     assert.throws(() => parseArguments(["--repo", "owner/name"]), /Usage/);
 });

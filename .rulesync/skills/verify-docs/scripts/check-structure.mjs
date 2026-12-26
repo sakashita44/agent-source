@@ -77,12 +77,16 @@ export function getListBlocks(lines) {
   return blocks;
 }
 
-export function getParentText(headings, index) {
+function getParent(headings, index) {
   const level = headings[index].level;
   for (let j = index - 1; j >= 0; j--) {
-    if (headings[j].level < level) return headings[j].text;
+    if (headings[j].level < level) return { index: j, text: headings[j].text };
   }
-  return '(文書直下)';
+  return { index: -1, text: '(文書直下)' };
+}
+
+export function getParentText(headings, index) {
+  return getParent(headings, index).text;
 }
 
 export function checkStructure(rawText) {
@@ -106,19 +110,21 @@ export function checkStructure(rawText) {
 
   const groups = new Map();
   for (let i = 0; i < headings.length; i++) {
-    const key = `${getParentText(headings, i)}\t${headings[i].level}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(headings[i]);
+    const parent = getParent(headings, i);
+    const key = `${parent.index}\t${headings[i].level}`;
+    if (!groups.has(key)) {
+      groups.set(key, { parentText: parent.text, level: headings[i].level, headings: [] });
+    }
+    groups.get(key).headings.push(headings[i]);
   }
 
   const countFindings = [];
-  for (const [key, group] of groups.entries()) {
-    const n = group.length;
+  for (const group of groups.values()) {
+    const n = group.headings.length;
     if (n < WARN_COUNT) continue;
-    const parts = key.split("\t");
     const sev = n >= REVIEW_COUNT ? '要見直し' : '注意';
-    const names = group.map(h => h.text).join(' / ');
-    countFindings.push(`  [${sev}] 「${parts[0]}」直下に H${parts[1]} が ${n} 個: ${names}`);
+    const names = group.headings.map(h => h.text).join(' / ');
+    countFindings.push(`  [${sev}] 「${group.parentText}」直下に H${group.level} が ${n} 個: ${names}`);
   }
 
   const listFindings = [];
@@ -164,7 +170,8 @@ export function checkStructure(rawText) {
   outLines.push("");
 
   const mismatch = [];
-  for (const [key, siblings] of groups.entries()) {
+  for (const group of groups.values()) {
+    const siblings = group.headings;
     if (siblings.length < 2) continue;
 
     const shapes = siblings.map(s => {
@@ -180,7 +187,6 @@ export function checkStructure(rawText) {
     const withKids = shapes.filter(s => s.kids.length > 0);
     if (withKids.length < 2) continue;
 
-    const parts = key.split("\t");
     for (let a = 0; a < withKids.length; a++) {
       for (let b = a + 1; b < withKids.length; b++) {
         const x = withKids[a];
@@ -188,7 +194,7 @@ export function checkStructure(rawText) {
         const shared = x.norm.filter(n => y.norm.includes(n)).length;
         if (shared === 0) continue;
         if (shared === x.norm.length && shared === y.norm.length) continue;
-        mismatch.push(`  「${parts[0]}」直下の H${parts[1]}: 下位構成が部分的にしか一致しない`);
+        mismatch.push(`  「${group.parentText}」直下の H${group.level}: 下位構成が部分的にしか一致しない`);
         mismatch.push(`      ${x.name}: ${x.kids.join(' / ')}`);
         mismatch.push(`      ${y.name}: ${y.kids.join(' / ')}`);
       }

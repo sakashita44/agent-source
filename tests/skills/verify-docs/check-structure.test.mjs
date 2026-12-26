@@ -91,3 +91,56 @@ test('check-structure - 対等な節の下位構成が一部だけ異なる場�
   const result = checkStructure(markdown).join('\n');
   assert.match(result, /「Title」直下の H2: 下位構成が部分的にしか一致しない/);
 });
+
+test('check-structure - 異なる親の同名見出しを別グループとして集計・比較する', () => {
+  const markdown = `
+# T
+## A
+### 手順
+#### a1
+##### 目的
+##### 入力
+#### a2
+## B
+### 手順
+#### b1
+##### 目的
+##### 出力
+#### b2
+`;
+  const result = checkStructure(markdown).join('\n');
+  assert.match(result, /\[同一階層の見出し数\]\n  なし/);
+  assert.match(result, /\[対等な節の下位構成\]\n  不一致なし/);
+});
+
+test('check-structure - 同名の親見出しごとに独立して閾値超過と下位構成不一致を報告する', () => {
+  const markdown = `
+# T
+## A
+### 手順
+#### a1
+#### a2
+#### a3
+## B
+### 手順
+#### b1
+##### 目的
+##### 入力
+#### b2
+##### 目的
+`;
+  const lines = checkStructure(markdown);
+  const countStart = lines.indexOf('[同一階層の見出し数]');
+  assert.notEqual(countStart, -1);
+  const countEnd = lines.indexOf('', countStart);
+  const countSection = lines.slice(countStart + 1, countEnd === -1 ? lines.length : countEnd);
+  assert.deepEqual(countSection, ['  [注意] 「手順」直下に H4 が 3 個: a1 / a2 / a3']);
+
+  const mismatchStart = lines.indexOf('[対等な節の下位構成]');
+  assert.notEqual(mismatchStart, -1);
+  const mismatchEnd = lines.indexOf('', mismatchStart);
+  const mismatchSection = lines.slice(mismatchStart + 1, mismatchEnd === -1 ? lines.length : mismatchEnd);
+  assert.equal(mismatchSection[0], '  「手順」直下の H4: 下位構成が部分的にしか一致しない');
+  assert.equal(mismatchSection[1], '      b1: 目的 / 入力');
+  assert.equal(mismatchSection[2], '      b2: 目的');
+});
